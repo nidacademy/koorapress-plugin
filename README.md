@@ -20,6 +20,7 @@
   <a href="#-download">Download</a> ·
   <a href="#-screenshots">Screenshots</a> ·
   <a href="#-features">Features</a> ·
+  <a href="#-need-hosting">Hosting</a> ·
   <a href="#-install">Install</a> ·
   <a href="#-updates">Updates</a> ·
   <a href="#-follow-nid-academy">Follow</a>
@@ -70,6 +71,33 @@ Running a football site? Pair it with the free **[Koora Dash](https://github.com
 | 🗓 **Publishing control** | Draft, publish or schedule; articles per day, active hours and a monthly AI budget cap. |
 | 📋 **Activity log and reset** | See everything the plugin did, and reset it to a fresh install in one click. |
 | 🔄 **Updates from GitHub** | New versions show under **Dashboard → Updates**. |
+
+## 🌐 Need hosting?
+
+Koora AutoWriter runs on any WordPress site. No site yet? We use **Hostinger** for our own sites.
+
+<a href="https://www.hostinger.com/nidacademy">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/images/hosting-dark.webp">
+    <source media="(prefers-color-scheme: light)" srcset=".github/images/hosting-light.webp">
+    <img src=".github/images/hosting-light.webp" alt="Your football news site in 3 steps: choose a Hostinger plan, install WordPress, install Koora AutoWriter" width="100%">
+  </picture>
+</a>
+
+<details>
+<summary><b>Show the steps</b> (about 10 minutes)</summary>
+<br>
+
+1. **Choose a plan.** Open [Hostinger](https://www.hostinger.com/nidacademy) and pick a **WordPress hosting** plan. *Premium* is enough to start a news site.
+2. **Create your account and pay.** 12 or 24 months gives the lowest monthly price.
+3. **Claim your domain**, for example `yourfootballnews.com`, or connect one you already own.
+4. **Install WordPress.** When asked what you want to build, choose **WordPress** (a blog or news site); you can pick [Koora Dash](https://github.com/nidacademy/koora-dash) as the theme later. Already past this step? In hPanel go to **Websites → Add website → WordPress**.
+5. **Log in** at `yourdomain.com/wp-admin` once the domain and SSL are ready (a few minutes).
+6. **Install Koora AutoWriter** with the steps below, then add your OpenRouter key.
+
+</details>
+
+<sub>Affiliate link: Nid Academy earns a small commission if you buy through it, at no extra cost to you.</sub>
 
 ## 🛠 Install
 
