@@ -1,0 +1,65 @@
+<?php
+/**
+ * Plugin Name:       Koora AutoWriter
+ * Plugin URI:        https://github.com/nidacademy/koora-autowriter
+ * Description:       Turns football RSS feeds into original, Rank Math-optimized news articles with AI (OpenRouter), branded featured images and safe source linking.
+ * Version:           1.0.0
+ * Author:            Nid Academy
+ * Author URI:        https://www.nidacademy.org
+ * License:           GPL-2.0-or-later
+ * License URI:       https://www.gnu.org/licenses/gpl-2.0.html
+ * Requires PHP:      7.4
+ * Requires at least: 6.0
+ * Text Domain:       koora-autowriter
+ * Update URI:        https://github.com/nidacademy/koora-autowriter
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+define( 'KAW_VERSION', '1.0.0' );
+define( 'KAW_FILE', __FILE__ );
+define( 'KAW_DIR', plugin_dir_path( __FILE__ ) );
+define( 'KAW_URL', plugin_dir_url( __FILE__ ) );
+
+require_once KAW_DIR . 'includes/class-kaw-settings.php';
+require_once KAW_DIR . 'includes/class-kaw-db.php';
+require_once KAW_DIR . 'includes/class-kaw-logger.php';
+require_once KAW_DIR . 'includes/class-kaw-feeds.php';
+require_once KAW_DIR . 'includes/class-kaw-text.php';
+require_once KAW_DIR . 'includes/class-kaw-fetcher.php';
+require_once KAW_DIR . 'includes/class-kaw-selector.php';
+require_once KAW_DIR . 'includes/class-kaw-ai.php';
+require_once KAW_DIR . 'includes/class-kaw-prompt.php';
+require_once KAW_DIR . 'includes/class-kaw-links.php';
+require_once KAW_DIR . 'includes/class-kaw-extract.php';
+require_once KAW_DIR . 'includes/class-kaw-image.php';
+require_once KAW_DIR . 'includes/class-kaw-seo.php';
+require_once KAW_DIR . 'includes/class-kaw-writer.php';
+require_once KAW_DIR . 'includes/class-kaw-jobs.php';
+require_once KAW_DIR . 'includes/class-kaw-scheduler.php';
+require_once KAW_DIR . 'includes/class-kaw-updater.php';
+KAW_Updater::init();
+
+if ( is_admin() ) {
+	require_once KAW_DIR . 'admin/class-kaw-admin.php';
+	KAW_Admin::init();
+	require_once KAW_DIR . 'admin/class-kaw-plugin-info.php';
+	KAW_Plugin_Info::init();
+}
+
+register_activation_hook( __FILE__, 'kaw_activate' );
+register_deactivation_hook( __FILE__, array( 'KAW_Scheduler', 'unschedule' ) );
+
+function kaw_activate() {
+	KAW_DB::install();
+	KAW_Feeds::seed_defaults();
+	KAW_Settings::seed_defaults();
+	KAW_Scheduler::schedule();
+}
+
+add_action( 'plugins_loaded', function () {
+	if ( get_option( 'kaw_db_version' ) !== KAW_DB::VERSION ) {
+		KAW_DB::install();
+	}
+	KAW_Scheduler::init();
+} );

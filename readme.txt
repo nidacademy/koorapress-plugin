@@ -1,0 +1,96 @@
+=== Koora AutoWriter ===
+Contributors: nidacademy
+Tags: football, soccer, rss, ai, autoblog
+Requires at least: 6.0
+Tested up to: 7.1
+Requires PHP: 7.4
+Stable tag: 1.0.0
+License: GPLv2 or later
+License URI: https://www.gnu.org/licenses/gpl-2.0.html
+
+Turns football RSS feeds into original, Rank Math-optimized news articles with AI, branded featured images and safe source linking.
+
+== Description ==
+
+Koora AutoWriter watches football RSS feeds, groups reports about the same story, and writes one original article per story with AI through OpenRouter.
+
+Developed by [Nid Academy](https://www.nidacademy.org).
+
+**Features**
+
+* RSS feed manager with priorities, include/exclude filters and live-blog / non-football filtering
+* Story grouping across sources, ranking by freshness, source count and boost keywords
+* Articles written from the full source text, with fact-only rules and an anti-copying check
+* Any OpenRouter model, with a model browser showing prices
+* Rank Math: SEO title, meta description, focus keyword, slug, primary category, keyword density, power words and an automatic repair pass; built-in Rank Math checklist on the dashboard
+* Branded featured images generated on your server (no image API), from your own backgrounds
+* Internal links to related posts and section pages; external links to the sources with nofollow, new-tab and blocked-domain controls
+* Publish, draft or schedule modes, daily limits, active hours and a monthly AI budget cap
+* Activity log and a one-click reset
+
+== Installation ==
+
+1. Upload the `koora-autowriter` folder to `/wp-content/plugins/`, or upload the ZIP under Plugins → Add New.
+2. Activate the plugin.
+3. Go to AutoWriter → Settings, add your OpenRouter API key and choose a model.
+4. Review the feeds under AutoWriter → Feeds, then turn automation on from the dashboard.
+
+== Frequently Asked Questions ==
+
+= Does it cost anything to run? =
+
+The plugin is free. AI writing is billed by OpenRouter per article, depending on the model you choose. Featured images are generated on your server at no cost.
+
+= Does it copy images from the RSS feeds? =
+
+No. News photos in feeds are usually licensed from agencies, so the plugin creates its own branded image from backgrounds you provide.
+
+= Who develops this plugin? =
+
+Koora AutoWriter is developed by Nid Academy: https://www.nidacademy.org
+
+== Screenshots ==
+
+1. Dashboard: articles today, AI spend, the ranked story queue and recent articles with their Rank Math results.
+2. Built-in Rank Math checklist for every article, using the same tests as Rank Math.
+3. Settings: AI engine (OpenRouter) and publishing modes (draft, publish, schedule).
+4. Browse every OpenRouter model with its price and estimated cost per article.
+5. External link controls: followed or nofollow, new tab, quality checks and blocked domains.
+6. RSS feed manager with priorities, live status and include/exclude filters.
+7. Activity log with every fetch, article, SEO repair and error.
+8. Example featured image, generated on your server from your own backgrounds.
+
+== External services ==
+
+This plugin connects to these services:
+
+* **OpenRouter** (https://openrouter.ai): article text and the model list. The source text of the selected news reports, your prompt settings and your API key are sent when an article is written. OpenRouter terms: https://openrouter.ai/terms, privacy: https://openrouter.ai/privacy
+* **The RSS feeds you add** (default: BBC Sport, The Guardian, ESPN, Sky Sports, 90min): feeds and the linked article pages are downloaded to read the story.
+* **GitHub** (https://github.com/nidacademy/koora-autowriter): checks for new releases for automatic updates. No site data is sent.
+
+== Changelog ==
+
+= 1.0.0 =
+* First public release on GitHub, with automatic updates from GitHub releases.
+
+= 0.8.1 =
+* Developer information, plugin details popup with screenshots.
+* Live-blog filter now catches "live updates" style titles.
+
+= 0.8.0 =
+* Reset button to restore the plugin to a fresh install.
+
+= 0.7.0 =
+* Rank Math power words from Rank Math's own list, automatic SEO repair pass, "Fix with AI" button.
+
+= 0.6.0 =
+* Rank Math optimization: keyword rules, slug length, image alt, primary category, dashboard checklist.
+
+= 0.5.0 =
+* Redesigned admin screens.
+
+= 0.4.0 =
+* Branded featured images and external link controls.
+
+= 0.1.0 =
+* First release.
