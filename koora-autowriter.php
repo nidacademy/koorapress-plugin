@@ -3,7 +3,7 @@
  * Plugin Name:       Koora AutoWriter
  * Plugin URI:        https://github.com/nidacademy/koora-autowriter
  * Description:       Turns football RSS feeds into original, Rank Math-optimized news articles with AI (OpenRouter), branded featured images and safe source linking.
- * Version:           1.0.0
+ * Version:           1.2.0
  * Author:            Nid Academy
  * Author URI:        https://www.nidacademy.org
  * License:           GPL-2.0-or-later
@@ -16,7 +16,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'KAW_VERSION', '1.0.0' );
+define( 'KAW_VERSION', '1.2.0' );
 define( 'KAW_FILE', __FILE__ );
 define( 'KAW_DIR', plugin_dir_path( __FILE__ ) );
 define( 'KAW_URL', plugin_dir_url( __FILE__ ) );
@@ -26,19 +26,29 @@ require_once KAW_DIR . 'includes/class-kaw-db.php';
 require_once KAW_DIR . 'includes/class-kaw-logger.php';
 require_once KAW_DIR . 'includes/class-kaw-feeds.php';
 require_once KAW_DIR . 'includes/class-kaw-text.php';
+require_once KAW_DIR . 'includes/class-kaw-lang.php';
+require_once KAW_DIR . 'includes/class-kaw-site.php';
 require_once KAW_DIR . 'includes/class-kaw-fetcher.php';
 require_once KAW_DIR . 'includes/class-kaw-selector.php';
 require_once KAW_DIR . 'includes/class-kaw-ai.php';
+require_once KAW_DIR . 'includes/class-kaw-prompts.php';
 require_once KAW_DIR . 'includes/class-kaw-prompt.php';
 require_once KAW_DIR . 'includes/class-kaw-links.php';
 require_once KAW_DIR . 'includes/class-kaw-extract.php';
 require_once KAW_DIR . 'includes/class-kaw-image.php';
+require_once KAW_DIR . 'includes/class-kaw-images.php';
+require_once KAW_DIR . 'includes/class-kaw-generate.php';
+require_once KAW_DIR . 'includes/class-kaw-keywords.php';
+require_once KAW_DIR . 'includes/class-kaw-schedule.php';
 require_once KAW_DIR . 'includes/class-kaw-seo.php';
 require_once KAW_DIR . 'includes/class-kaw-writer.php';
 require_once KAW_DIR . 'includes/class-kaw-jobs.php';
 require_once KAW_DIR . 'includes/class-kaw-scheduler.php';
 require_once KAW_DIR . 'includes/class-kaw-updater.php';
 KAW_Updater::init();
+
+// Rank Math ships no Arabic power words: add ours so its "power word in title" test can pass.
+add_filter( 'rank_math/metabox/power_words', array( 'KAW_Lang', 'rank_math_power_words' ), 10, 2 );
 
 if ( is_admin() ) {
 	require_once KAW_DIR . 'admin/class-kaw-admin.php';

@@ -1,4 +1,4 @@
-/* Koora AutoWriter: OpenRouter model picker on the Settings screen. */
+/* Koora AutoWriter admin: model pickers, image providers, Generate form, live Generation panel. */
 ( function () {
 	'use strict';
 
@@ -35,12 +35,430 @@
 		}
 	}
 
-	var root = document.querySelector( '[data-kaw-model-picker]' );
-	if ( ! root || ! window.KAW ) {
+	if ( ! window.KAW ) {
 		return;
 	}
 
-	var input  = root.querySelector( '#kaw-model' );
+	// One model list shared by every picker on the page.
+	var models = null;
+	var modelsLoading = null;
+	function fetchModels( refresh ) {
+		if ( models && ! refresh ) {
+			return Promise.resolve( models );
+		}
+		if ( modelsLoading ) {
+			return modelsLoading;
+		}
+		var body = new FormData();
+		body.append( 'action', 'kaw_models' );
+		body.append( '_ajax_nonce', window.KAW.nonce );
+		if ( refresh ) {
+			body.append( 'refresh', '1' );
+		}
+		modelsLoading = fetch( window.KAW.ajax, { method: 'POST', body: body, credentials: 'same-origin' } )
+			.then( function ( r ) {
+				return r.json();
+			} )
+			.then( function ( res ) {
+				if ( ! res || ! res.success ) {
+					throw new Error( res && res.data ? res.data : 'Request failed' );
+				}
+				models = res.data;
+				return models;
+			} )
+			.finally( function () {
+				modelsLoading = null;
+			} );
+		return modelsLoading;
+	}
+
+	function el( tag, cls, text ) {
+		var e = document.createElement( tag );
+		if ( cls ) {
+			e.className = cls;
+		}
+		if ( text !== undefined ) {
+			e.textContent = text;
+		}
+		return e;
+	}
+
+	document.querySelectorAll( '[data-kaw-model-picker]' ).forEach( picker );
+	document.querySelectorAll( '[data-kaw-img-picker]' ).forEach( imagePicker );
+	providers();
+	notesToggle();
+	scheduler();
+	wizards();
+	myLinks();
+
+	/* Settings → My links: add and remove rows. */
+	function myLinks() {
+		var box = document.querySelector( '[data-kaw-mylinks]' );
+		if ( ! box ) {
+			return;
+		}
+		var rows  = box.querySelector( '[data-kaw-mylinks-rows]' );
+		var tpl   = box.querySelector( '[data-kaw-mylink-template]' );
+		var empty = box.querySelector( '[data-kaw-mylinks-empty]' );
+		var next  = parseInt( box.dataset.next || '0', 10 );
+		var sync  = function () {
+			empty.hidden = rows.children.length > 0;
+		};
+		box.querySelector( '[data-kaw-mylink-add]' ).addEventListener( 'click', function () {
+			var wrap = document.createElement( 'div' );
+			wrap.innerHTML = tpl.innerHTML.replace( /__i__/g, String( next++ ) );
+			var row = wrap.firstElementChild;
+			rows.appendChild( row );
+			row.querySelector( 'input' ).focus();
+			sync();
+		} );
+		rows.addEventListener( 'click', function ( e ) {
+			var x = e.target.closest( '[data-kaw-mylink-remove]' );
+			if ( x ) {
+				x.closest( '[data-kaw-mylink]' ).remove();
+				sync();
+			}
+		} );
+	}
+
+	/* Step-by-step screens (Generate, Automation): one step at a time, Back / Next, review at the end. */
+	function wizards() {
+		document.querySelectorAll( '[data-kaw-wizard]' ).forEach( function ( wz ) {
+			var steps  = [].slice.call( wz.querySelectorAll( '.kaw-step' ) );
+			var nav    = wz.querySelector( '[data-kaw-wnav]' );
+			var prev   = wz.querySelector( '[data-kaw-prev]' );
+			var next   = wz.querySelector( '[data-kaw-next]' );
+			var finish = wz.querySelector( '[data-kaw-finish]' );
+			var count  = wz.querySelector( '[data-kaw-wcount]' );
+			var key    = 'kaw-wiz-' + wz.dataset.kawWizard;
+			var cur    = 0;
+			var items  = [];
+			if ( ! steps.length || ! nav ) {
+				return;
+			}
+			try {
+				var saved = parseInt( window.sessionStorage.getItem( key ), 10 );
+				if ( saved >= 0 && saved < steps.length ) {
+					cur = saved;
+				}
+			} catch ( e ) {}
+
+			steps.forEach( function ( st, i ) {
+				var li = el( 'li' );
+				var b  = el( 'button' );
+				b.type = 'button';
+				b.appendChild( el( 'span', 'kaw-wnum', String( i + 1 ) ) );
+				b.appendChild( el( 'span', 'kaw-wlabel', st.dataset.title ) );
+				b.title = st.dataset.title;
+				b.addEventListener( 'click', function () {
+					go( i );
+				} );
+				li.appendChild( b );
+				nav.appendChild( li );
+				items.push( li );
+			} );
+			wz.classList.add( 'is-ready' );
+
+			function go( i, scroll ) {
+				cur = Math.max( 0, Math.min( steps.length - 1, i ) );
+				var last = cur === steps.length - 1;
+				steps.forEach( function ( st, j ) {
+					st.classList.toggle( 'is-current', j === cur );
+				} );
+				items.forEach( function ( li, j ) {
+					li.className = j < cur ? 'is-done' : ( j === cur ? 'is-current' : '' );
+				} );
+				prev.disabled = 0 === cur;
+				next.hidden   = last;
+				finish.hidden = ! last;
+				count.textContent = 'Step ' + ( cur + 1 ) + ' of ' + steps.length;
+				if ( last ) {
+					summary();
+				}
+				try {
+					window.sessionStorage.setItem( key, String( cur ) );
+				} catch ( e ) {}
+				if ( scroll && wz.getBoundingClientRect().top < 0 ) {
+					wz.scrollIntoView( { behavior: 'smooth', block: 'start' } );
+				}
+			}
+
+			next.addEventListener( 'click', function () {
+				var bad = [].slice.call( steps[ cur ].querySelectorAll( 'input, select, textarea' ) ).filter( function ( f ) {
+					return f.willValidate && ! f.checkValidity();
+				} );
+				if ( bad.length ) {
+					bad[ 0 ].reportValidity();
+					return;
+				}
+				go( cur + 1, true );
+			} );
+			prev.addEventListener( 'click', function () {
+				go( cur - 1, true );
+			} );
+			// A required field on another step: jump there so the browser can show the message.
+			wz.addEventListener( 'invalid', function ( e ) {
+				var st = e.target.closest( '.kaw-step' );
+				if ( st && steps.indexOf( st ) !== cur ) {
+					go( steps.indexOf( st ) );
+				}
+			}, true );
+
+			function value( field ) {
+				var box = field.children[ 1 ];
+				if ( ! box ) {
+					return '';
+				}
+				var radio = box.querySelector( 'input[type=radio]:checked' );
+				if ( radio ) {
+					var strong = radio.closest( 'label' ).querySelector( 'strong' );
+					return strong ? strong.textContent.trim() : radio.value;
+				}
+				var parts = [];
+				box.querySelectorAll( 'select' ).forEach( function ( s ) {
+					if ( s.closest( '.kaw-model-panel' ) ) {
+						return; // The model browser's own sort menu.
+					}
+					if ( s.selectedIndex >= 0 ) {
+						parts.push( s.options[ s.selectedIndex ].text );
+					}
+				} );
+				box.querySelectorAll( '.kaw-switch' ).forEach( function ( sw ) {
+					var cb = sw.querySelector( 'input[type=checkbox]' );
+					parts.push( ( cb && cb.checked ? 'On' : 'Off' ) + ': ' + sw.textContent.trim() );
+				} );
+				var inline = box.querySelector( '.kaw-inline-fields' );
+				if ( inline && ! box.querySelector( 'select' ) ) {
+					var c = inline.cloneNode( true );
+					c.querySelectorAll( 'input' ).forEach( function ( inp ) {
+						inp.replaceWith( document.createTextNode( inp.value ) );
+					} );
+					parts.push( c.textContent.replace( /\s+/g, ' ' ).trim() );
+				} else {
+					box.querySelectorAll( 'input[type=text], input[type=number], input:not([type])' ).forEach( function ( inp ) {
+						if ( inp.disabled ) {
+							return;
+						}
+						if ( inp.value ) {
+							parts.push( inp.value );
+						} else if ( /^(Default|Model)/.test( inp.placeholder ) ) {
+							parts.push( inp.placeholder );
+						}
+					} );
+				}
+				box.querySelectorAll( 'textarea' ).forEach( function ( ta ) {
+					var v = ta.value.trim();
+					var lines = v ? v.split( /\n+/ ).length : 0;
+					parts.push( ! v ? '—' : ( lines > 2 ? lines + ' lines' : ( v.length > 70 ? v.slice( 0, 70 ) + '…' : v ) ) );
+				} );
+				if ( ! parts.length ) {
+					parts.push( box.textContent.replace( /\s+/g, ' ' ).replace( /(Manage RSS feeds|Open Schedule) →/, '' ).trim() );
+				}
+				return parts.join( ' · ' );
+			}
+
+			function summary() {
+				var box = steps[ steps.length - 1 ].querySelector( '[data-kaw-summary]' );
+				if ( ! box ) {
+					return;
+				}
+				box.textContent = '';
+				steps.slice( 0, -1 ).forEach( function ( st, i ) {
+					var fields = [].slice.call( st.querySelectorAll( '.kaw-field' ) ).filter( function ( f ) {
+						return ! f.closest( '[hidden]' );
+					} );
+					if ( ! fields.length && ! st.dataset.summary ) {
+						return;
+					}
+					var sec  = el( 'div', 'kaw-review-sec' );
+					var head = el( 'div', 'kaw-review-head' );
+					head.appendChild( el( 'strong', '', ( i + 1 ) + '. ' + st.dataset.title ) );
+					var edit = el( 'button', 'kaw-link-btn', 'Edit' );
+					edit.type = 'button';
+					edit.addEventListener( 'click', function () {
+						go( i, true );
+					} );
+					head.appendChild( edit );
+					sec.appendChild( head );
+					var dl = el( 'dl' );
+					if ( ! fields.length ) {
+						dl.appendChild( el( 'dt', '', st.dataset.title ) );
+						dl.appendChild( el( 'dd', '', st.dataset.summary ) );
+					}
+					fields.forEach( function ( f ) {
+						var label = f.children[ 0 ] ? f.children[ 0 ].textContent.trim() : '';
+						dl.appendChild( el( 'dt', '', label ) );
+						dl.appendChild( el( 'dd', '', value( f ) || '—' ) );
+					} );
+					sec.appendChild( dl );
+					box.appendChild( sec );
+				} );
+			}
+
+			go( cur );
+		} );
+	}
+
+	/* Schedule: day columns with removable time chips, an add-slot row and Clear all. */
+	function scheduler() {
+		// Tabs: one automation's card at a time.
+		var tabs = document.querySelector( '[data-kaw-sched-tabs]' );
+		if ( tabs ) {
+			var links = tabs.querySelectorAll( '[data-kaw-sched-tab]' );
+			var show  = function ( id ) {
+				links.forEach( function ( l ) {
+					l.classList.toggle( 'is-active', l.dataset.kawSchedTab === id );
+				} );
+				document.querySelectorAll( '[data-kaw-sched]' ).forEach( function ( c ) {
+					c.hidden = c.dataset.kawSched !== id;
+				} );
+				try {
+					window.sessionStorage.setItem( 'kaw-sched-tab', id );
+				} catch ( e ) {}
+			};
+			links.forEach( function ( l ) {
+				l.addEventListener( 'click', function ( e ) {
+					e.preventDefault();
+					show( l.dataset.kawSchedTab );
+				} );
+			} );
+			var start = ( window.location.hash || '' ).replace( '#sched-', '' );
+			try {
+				start = start || window.sessionStorage.getItem( 'kaw-sched-tab' ) || '';
+			} catch ( e ) {}
+			show( document.querySelector( '[data-kaw-sched="' + start + '"]' ) ? start : links[ 0 ].dataset.kawSchedTab );
+		}
+
+		document.querySelectorAll( '[data-kaw-sched]' ).forEach( function ( card ) {
+			var days = card.querySelectorAll( '.kaw-day' );
+			var countEl = card.querySelector( '[data-kaw-week-count]' );
+			function recount() {
+				if ( ! countEl ) {
+					return;
+				}
+				var n = 0;
+				days.forEach( function ( d ) {
+					if ( d.querySelector( '[data-kaw-day-toggle]' ).checked ) {
+						n += read( d ).length;
+					}
+				} );
+				countEl.textContent = n + ' posting ' + ( 1 === n ? 'time' : 'times' ) + ' a week';
+			}
+
+			function read( day ) {
+				var v = day.querySelector( '[data-kaw-day-times]' ).value.trim();
+				return v ? v.split( /\s*,\s*/ ) : [];
+			}
+			function write( day, list ) {
+				var uniq = list.filter( function ( x, i ) {
+					return x && list.indexOf( x ) === i;
+				} ).sort();
+				day.querySelector( '[data-kaw-day-times]' ).value = uniq.join( ', ' );
+				draw( day );
+				recount();
+			}
+			function draw( day ) {
+				var box  = day.querySelector( '[data-kaw-slots]' );
+				var list = read( day );
+				box.textContent = '';
+				if ( ! list.length ) {
+					box.appendChild( el( 'span', 'kaw-slot-empty', '—' ) );
+					return;
+				}
+				list.forEach( function ( tm ) {
+					var chip = el( 'span', 'kaw-slot' );
+					chip.appendChild( el( 'span', '', tm ) );
+					var x = el( 'button', 'kaw-slot-x', '×' );
+					x.type = 'button';
+					x.setAttribute( 'aria-label', 'Remove ' + tm );
+					x.addEventListener( 'click', function () {
+						write( day, read( day ).filter( function ( y ) {
+							return y !== tm;
+						} ) );
+						card.classList.add( 'is-dirty' );
+					} );
+					chip.appendChild( x );
+					box.appendChild( chip );
+				} );
+			}
+
+			days.forEach( function ( day ) {
+				draw( day );
+				var tg = day.querySelector( '[data-kaw-day-toggle]' );
+				tg.addEventListener( 'change', function () {
+					day.classList.toggle( 'is-off', ! tg.checked );
+					recount();
+					var lbl = day.querySelector( '[data-kaw-day-label]' );
+					if ( lbl ) {
+						lbl.textContent = tg.checked ? 'On' : 'Off';
+					}
+					card.classList.add( 'is-dirty' );
+				} );
+				// "+ Add" under a day: a time box that adds its value to that day.
+				var plus = day.querySelector( '[data-kaw-day-plus]' );
+				var tin  = day.querySelector( '[data-kaw-day-time]' );
+				if ( plus && tin ) {
+					plus.addEventListener( 'click', function () {
+						plus.hidden = true;
+						tin.hidden  = false;
+						tin.value   = '';
+						tin.focus();
+						if ( tin.showPicker ) {
+							try {
+								tin.showPicker();
+							} catch ( e ) {}
+						}
+					} );
+					var done = function () {
+						if ( /^\d{2}:\d{2}/.test( tin.value ) ) {
+							write( day, read( day ).concat( [ tin.value.slice( 0, 5 ) ] ) );
+							card.classList.add( 'is-dirty' );
+						}
+						tin.hidden  = true;
+						plus.hidden = false;
+					};
+					tin.addEventListener( 'change', done );
+					tin.addEventListener( 'blur', done );
+					tin.addEventListener( 'keydown', function ( e ) {
+						if ( 'Enter' === e.key ) {
+							e.preventDefault();
+							done();
+						} else if ( 'Escape' === e.key ) {
+							tin.value = '';
+							done();
+						}
+					} );
+				}
+			} );
+
+			card.querySelector( '[data-kaw-add-slot]' ).addEventListener( 'click', function () {
+				var h    = parseInt( card.querySelector( '[data-kaw-add-hour]' ).value, 10 ) % 12;
+				var m    = parseInt( card.querySelector( '[data-kaw-add-min]' ).value, 10 );
+				var pm   = 'pm' === card.querySelector( '[data-kaw-add-ampm]' ).value;
+				var tm   = ( '0' + ( h + ( pm ? 12 : 0 ) ) ).slice( -2 ) + ':' + ( '0' + m ).slice( -2 );
+				var dsel = card.querySelector( '[data-kaw-add-day]' ).value;
+				days.forEach( function ( day ) {
+					var isOn = day.querySelector( '[data-kaw-day-toggle]' ).checked;
+					if ( 'all' === dsel || ( 'on' === dsel && isOn ) || day.dataset.day === dsel ) {
+						write( day, read( day ).concat( [ tm ] ) );
+					}
+				} );
+				card.classList.add( 'is-dirty' );
+			} );
+
+			card.querySelector( '[data-kaw-clear-all]' ).addEventListener( 'click', function () {
+				if ( window.confirm( 'Remove every posting time of this schedule? Nothing changes until you click Save.' ) ) {
+					days.forEach( function ( day ) {
+						write( day, [] );
+					} );
+					card.classList.add( 'is-dirty' );
+				}
+			} );
+		} );
+	}
+
+	function picker( root ) {
+	var input  = root.querySelector( '[data-kaw-model-input]' );
 	var btn    = root.querySelector( '[data-kaw-load]' );
 	var panel  = root.querySelector( '.kaw-model-panel' );
 	var search = root.querySelector( '[data-kaw-search]' );
@@ -48,7 +466,7 @@
 	var list   = root.querySelector( '[data-kaw-list]' );
 	var foot   = root.querySelector( '[data-kaw-foot]' );
 	var info   = root.querySelector( '[data-kaw-info]' );
-	var models = null;
+	var loaded = false;
 
 	function money( v ) {
 		if ( ! v ) {
@@ -67,17 +485,6 @@
 	// Rough cost of one ~700-word article: ~1.5K tokens in, ~1.3K tokens out.
 	function perArticle( m ) {
 		return ( m.in * 1500 + m.out * 1300 ) / 1000000;
-	}
-
-	function el( tag, cls, text ) {
-		var e = document.createElement( tag );
-		if ( cls ) {
-			e.className = cls;
-		}
-		if ( text !== undefined ) {
-			e.textContent = text;
-		}
-		return e;
 	}
 
 	function showInfo() {
@@ -166,23 +573,9 @@
 		btn.disabled = true;
 		btn.classList.add( 'is-loading' );
 		btn.querySelector( 'span:last-child' ).textContent = 'Loading…';
-
-		var body = new FormData();
-		body.append( 'action', 'kaw_models' );
-		body.append( '_ajax_nonce', window.KAW.nonce );
-		if ( refresh ) {
-			body.append( 'refresh', '1' );
-		}
-
-		return fetch( window.KAW.ajax, { method: 'POST', body: body, credentials: 'same-origin' } )
-			.then( function ( r ) {
-				return r.json();
-			} )
-			.then( function ( res ) {
-				if ( ! res || ! res.success ) {
-					throw new Error( res && res.data ? res.data : 'Request failed' );
-				}
-				models = res.data;
+		return fetchModels( refresh )
+			.then( function () {
+				loaded = true;
 				showInfo();
 				open();
 			} )
@@ -193,12 +586,12 @@
 			.finally( function () {
 				btn.disabled = false;
 				btn.classList.remove( 'is-loading' );
-				btn.querySelector( 'span:last-child' ).textContent = models ? 'Browse' : 'Load';
+				btn.querySelector( 'span:last-child' ).textContent = 'Browse';
 			} );
 	}
 
 	btn.addEventListener( 'click', function () {
-		if ( models ) {
+		if ( loaded ) {
 			panel.hidden ? open() : close();
 		} else {
 			load( false );
@@ -240,4 +633,138 @@
 			close();
 		}
 	} );
+	}
+
+	/* Image provider select + model box (Generate, Automation). */
+	function imagePicker( root ) {
+		var sel   = root.querySelector( '[data-kaw-img-provider]' );
+		var model = root.querySelector( '[data-kaw-img-model]' );
+		if ( ! sel || ! model ) {
+			return;
+		}
+		sel.addEventListener( 'change', function () {
+			var id   = sel.value;
+			var list = id ? document.getElementById( 'kaw-models-' + id ) : null;
+			model.disabled = ! id;
+			model.value    = '';
+			model.setAttribute( 'list', list ? list.id : '' );
+			model.placeholder = id ? 'Model: ' + ( list && list.dataset.default ? list.dataset.default : 'provider default' ) : 'Model: provider default';
+		} );
+	}
+
+	/* Settings → Image providers: order arrows and Test buttons. */
+	function providers() {
+		var box = document.querySelector( '[data-kaw-providers]' );
+		if ( ! box ) {
+			return;
+		}
+		box.addEventListener( 'click', function ( e ) {
+			var up   = e.target.closest( '[data-kaw-up]' );
+			var down = e.target.closest( '[data-kaw-down]' );
+			var test = e.target.closest( '[data-kaw-test]' );
+			var row  = e.target.closest( '[data-kaw-provider]' );
+			if ( ! row ) {
+				return;
+			}
+			if ( up || down ) {
+				// Buttons sit inside <summary>: don't open or close the row.
+				e.preventDefault();
+				var sib = up ? prevRow( row ) : nextRow( row );
+				if ( sib ) {
+					var list = document.getElementById( 'kaw-models-' + row.dataset.kawProvider );
+					if ( up ) {
+						box.insertBefore( row, sib );
+					} else {
+						box.insertBefore( row, sib.nextSibling && sib.nextSibling.tagName === 'DATALIST' ? sib.nextSibling.nextSibling : sib.nextSibling );
+					}
+					if ( list ) {
+						box.insertBefore( list, row.nextSibling );
+					}
+					row.classList.add( 'is-moved' );
+					setTimeout( function () {
+						row.classList.remove( 'is-moved' );
+					}, 600 );
+				}
+				return;
+			}
+			if ( test ) {
+				runTest( row, test );
+			}
+		} );
+
+		function prevRow( r ) {
+			var p = r.previousElementSibling;
+			while ( p && ! p.matches( '[data-kaw-provider]' ) ) {
+				p = p.previousElementSibling;
+			}
+			return p;
+		}
+		function nextRow( r ) {
+			var n = r.nextElementSibling;
+			while ( n && ! n.matches( '[data-kaw-provider]' ) ) {
+				n = n.nextElementSibling;
+			}
+			return n;
+		}
+	}
+
+	function runTest( row, btn ) {
+		var out  = row.querySelector( '[data-kaw-test-out]' );
+		var body = new FormData();
+		var get  = function ( sel ) {
+			var f = row.querySelector( sel );
+			return f ? f.value : '';
+		};
+		body.append( 'action', 'kaw_img_test' );
+		body.append( '_ajax_nonce', window.KAW.imgNonce );
+		body.append( 'provider', row.dataset.kawProvider );
+		body.append( 'key', get( '[data-kaw-key]' ) );
+		body.append( 'model', get( '[data-kaw-model]' ) );
+		if ( row.querySelector( '[data-kaw-account]' ) ) {
+			body.append( 'account', get( '[data-kaw-account]' ) );
+		}
+		btn.disabled = true;
+		btn.querySelector( 'span:last-child' ).textContent = 'Testing…';
+		out.textContent = '';
+		out.appendChild( el( 'span', 'kaw-sub', 'Making a test image. This can take up to a minute…' ) );
+		fetch( window.KAW.ajax, { method: 'POST', body: body, credentials: 'same-origin' } )
+			.then( function ( r ) {
+				return r.json();
+			} )
+			.then( function ( res ) {
+				out.textContent = '';
+				if ( ! res || ! res.success ) {
+					out.appendChild( el( 'span', 'kaw-badge is-red', 'Failed: ' + ( res && res.data ? res.data : 'no answer' ) ) );
+					return;
+				}
+				var img = el( 'img' );
+				img.src = res.data.image;
+				img.alt = 'Test image';
+				out.appendChild( img );
+				out.appendChild( el( 'span', 'kaw-badge is-green', res.data.message ) );
+			} )
+			.catch( function ( err ) {
+				out.textContent = '';
+				out.appendChild( el( 'span', 'kaw-badge is-red', 'Failed: ' + err.message ) );
+			} )
+			.finally( function () {
+				btn.disabled = false;
+				btn.querySelector( 'span:last-child' ).textContent = 'Test';
+			} );
+	}
+
+	/* Generate: show the notes box only for "My notes". */
+	function notesToggle() {
+		var notes = document.querySelector( '[data-kaw-notes]' );
+		if ( ! notes ) {
+			return;
+		}
+		document.querySelectorAll( 'input[name="g[sources]"]' ).forEach( function ( r ) {
+			r.addEventListener( 'change', function () {
+				notes.hidden = 'notes' !== r.value || ! r.checked;
+				var ta = notes.querySelector( 'textarea' );
+				ta.required = ! notes.hidden;
+			} );
+		} );
+	}
 } )();

@@ -295,3 +295,291 @@ body.kaw-page #wpfooter a { color: #5d6570; }
 	.kaw-q-actions { width: 100%; padding-left: 50px; }
 	.kaw-strip-value { font-size: 22px; }
 }
+
+/* Image providers (Settings) */
+.kaw-providers { display: flex; flex-direction: column; }
+.kaw-prov { border-bottom: 1px solid var(--kaw-line); transition: background .3s; }
+.kaw-prov:last-of-type { border-bottom: 0; }
+.kaw-prov.is-moved { background: var(--kaw-accent-soft); }
+.kaw-app .kaw-prov > summary { display: flex; align-items: center; gap: 12px; padding: 12px 18px; cursor: pointer; list-style: none; }
+.kaw-prov > summary::-webkit-details-marker { display: none; }
+.kaw-prov-order { display: flex; flex-direction: column; gap: 2px; }
+.kaw-app .kaw-icon-btn { display: grid; place-items: center; width: 22px; height: 16px; padding: 0; border: 1px solid var(--kaw-line2); border-radius: 4px; background: var(--kaw-card); color: var(--kaw-muted); cursor: pointer; }
+.kaw-app .kaw-icon-btn:hover { color: var(--kaw-accent); border-color: var(--kaw-accent); }
+.kaw-icon-btn .dashicons { font-size: 14px; width: 14px; height: 14px; }
+.kaw-prov-name { font-weight: 600; color: var(--kaw-text); flex: 1; min-width: 0; }
+.kaw-prov-tags { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.kaw-chip.is-free { background: var(--kaw-win-soft); color: var(--kaw-win); }
+.kaw-prov-body { padding: 4px 18px 16px 52px; display: grid; gap: 12px; }
+.kaw-prov-body .kaw-help { margin: 0; }
+.kaw-prov-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.kaw-prov-grid label { display: grid; gap: 5px; font-size: 12.5px; font-weight: 600; color: var(--kaw-soft); }
+.kaw-prov-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+.kaw-prov-clear { font-size: 12.5px; color: var(--kaw-muted); display: inline-flex; align-items: center; gap: 6px; }
+.kaw-prov-test:empty { display: none; }
+.kaw-prov-test { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.kaw-prov-test img { width: 240px; max-width: 100%; border-radius: 8px; display: block; }
+.kaw-prov-test .kaw-badge { white-space: normal; height: auto; padding: 4px 9px; line-height: 1.4; }
+
+/* Image picker (Generate, Automation) */
+.kaw-img-picker .kaw-inline-fields { flex-wrap: wrap; }
+.kaw-img-picker select { min-width: 220px; }
+.kaw-img-picker input[disabled] { opacity: .55; }
+.kaw-app .kaw-field[hidden] { display: none; }
+.kaw-gen-form .kaw-segment { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.kaw-gen-form .kaw-savebar { margin: 0; border-radius: 0 0 var(--kaw-radius) var(--kaw-radius); position: static; }
+#feeds { margin-top: 24px; }
+@media (max-width: 782px) {
+	.kaw-prov-body { padding-left: 18px; }
+	.kaw-prov > summary { flex-wrap: wrap; }
+}
+.kaw-gen-form .kaw-segment label { flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 3px; }
+.kaw-gen-form .kaw-segment span { text-align: left; }
+.kaw-job-actions { flex: none; flex-wrap: nowrap; }
+.kaw-app [data-kaw-kw-opts][hidden] { display: none; }
+.kaw-kw-tools { padding: 12px 20px; border-top: 1px solid var(--kaw-line); }
+#keywords { margin-top: 24px; }
+.kaw-subtabs { display: flex; gap: 8px; margin: -8px 0 20px; flex-wrap: wrap; }
+.kaw-app .kaw-subtabs a { display: inline-flex; align-items: center; gap: 8px; padding: 9px 14px; border: 1px solid var(--kaw-line2); border-radius: 10px; background: var(--kaw-card); color: var(--kaw-soft); font-weight: 600; }
+.kaw-app .kaw-subtabs a.is-active { border-color: var(--kaw-accent); background: var(--kaw-accent-soft); color: var(--kaw-text); }
+.kaw-subtabs .dashicons { font-size: 16px; width: 16px; height: 16px; color: var(--kaw-accent); }
+.kaw-header-right .kaw-pill { height: 30px; }
+
+/* Schedule */
+.kaw-plan td, .kaw-plan th { vertical-align: middle; }
+.kaw-plan input[type=text] { width: 100%; }
+.kaw-plan-day { font-weight: 600; color: var(--kaw-text); white-space: nowrap; width: 1%; }
+.kaw-plan tr.is-today td { background: var(--kaw-accent-soft); }
+.kaw-plan-help { padding: 12px 20px; margin: 0; }
+.kaw-app .kaw-link-btn { background: none; border: 0; padding: 4px 0 0; color: var(--kaw-accent); font-size: 12px; cursor: pointer; }
+.kaw-move { margin-top: 6px; }
+.kaw-app .kaw-move summary { font-size: 12px; color: var(--kaw-accent); cursor: pointer; }
+.kaw-move form { display: flex; gap: 8px; align-items: center; margin-top: 6px; flex-wrap: wrap; }
+.kaw-code-block { display: block; white-space: pre-wrap; word-break: break-all; padding: 8px 10px; }
+.kaw-notice .kaw-inline { margin-left: auto; }
+
+/* Schedule cards */
+.kaw-sched { padding: 22px 24px; }
+.kaw-sched-head h2 { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 17px; }
+.kaw-sched-head h2 .dashicons { color: var(--kaw-accent); }
+.kaw-sched-status { margin: 8px 0 18px; font-size: 13.5px; color: var(--kaw-muted); }
+.kaw-sched-status.is-warn { color: #b42318; }
+.kaw-sched-status.is-off { color: var(--kaw-faint); }
+.kaw-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border: 1px solid var(--kaw-line); border-radius: 14px; overflow: hidden; }
+.kaw-day { border-left: 1px solid var(--kaw-line); display: flex; flex-direction: column; min-height: 170px; }
+.kaw-day:first-child { border-left: 0; }
+.kaw-day-head { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 16px 8px; border-bottom: 1px solid var(--kaw-line); }
+.kaw-day-head strong { color: var(--kaw-text); font-size: 14.5px; }
+.kaw-day.is-today .kaw-day-head { background: var(--kaw-accent-soft); }
+.kaw-day-switch { flex-direction: row-reverse; gap: 8px; font-size: 13px; color: var(--kaw-muted); }
+.kaw-day-slots { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 16px 8px; flex: 1; }
+.kaw-day.is-off .kaw-day-slots { opacity: .35; }
+.kaw-slot { display: inline-flex; align-items: center; gap: 6px; padding: 5px 6px 5px 12px; border-radius: 999px; background: var(--kaw-card2); color: var(--kaw-text); font-size: 14px; font-variant-numeric: tabular-nums; }
+.kaw-app .kaw-slot-x { border: 0; background: transparent; color: var(--kaw-faint); cursor: pointer; font-size: 15px; line-height: 1; width: 20px; height: 20px; border-radius: 50%; padding: 0; }
+.kaw-app .kaw-slot-x:hover { background: var(--kaw-live-soft); color: var(--kaw-live); }
+.kaw-slot-empty { color: var(--kaw-faint); }
+.kaw-sched-add { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 20px; color: var(--kaw-soft); }
+.kaw-sched-add select { width: auto; min-width: 74px; }
+.kaw-app .kaw-sched-add .kaw-link-btn { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; font-size: 14px; padding: 0; }
+.kaw-app .kaw-link-btn.is-danger { color: var(--kaw-live); }
+.kaw-sched-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--kaw-line); }
+.kaw-sched-foot .kaw-btn-row { align-items: center; gap: 16px; }
+.kaw-app .kaw-sched-foot .kaw-link-btn { font-size: 14px; text-decoration: underline; padding: 0; }
+.kaw-sched.is-dirty .kaw-sched-foot .kaw-btn.is-primary { box-shadow: 0 0 0 3px var(--kaw-accent-soft); }
+@media (max-width: 960px) {
+	.kaw-week { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+	.kaw-day { border-left: 0; border-top: 1px solid var(--kaw-line); }
+}
+
+/* Step-by-step screens */
+.kaw-wizard { max-width: 980px; }
+.kaw-grid .kaw-wizard { max-width: none; }
+.kaw-wsteps { display: none; list-style: none; margin: 0 0 18px; padding: 0; gap: 6px; counter-reset: none; }
+.kaw-wizard.is-ready .kaw-wsteps { display: flex; flex-wrap: wrap; }
+.kaw-wsteps li { flex: 1 1 0; min-width: 110px; position: relative; }
+.kaw-app .kaw-wsteps button { width: 100%; display: flex; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid var(--kaw-line2); border-radius: 12px; background: var(--kaw-card); color: var(--kaw-muted); font-weight: 600; font-size: 13px; cursor: pointer; text-align: left; }
+.kaw-wnum { flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--kaw-card2); color: var(--kaw-muted); font-size: 12px; }
+.kaw-wlabel { line-height: 1.25; }
+.kaw-wsteps li.is-current button { border-color: var(--kaw-accent); background: var(--kaw-accent-soft); color: var(--kaw-text); }
+.kaw-wsteps li.is-current .kaw-wnum { background: var(--kaw-accent); color: #fff; }
+.kaw-wsteps li.is-done .kaw-wnum { background: var(--kaw-win); color: #fff; }
+.kaw-wsteps li.is-done button { color: var(--kaw-soft); }
+.kaw-wizard.is-ready .kaw-step { display: none; }
+.kaw-wizard.is-ready .kaw-step.is-current { display: block; }
+.kaw-step-head { display: flex; gap: 14px; align-items: flex-start; padding: 20px 22px 16px; border-bottom: 1px solid var(--kaw-line); }
+.kaw-step-head > .dashicons { width: 36px; height: 36px; font-size: 20px; border-radius: 10px; display: grid; place-items: center; background: var(--kaw-accent-soft); color: var(--kaw-accent); flex: none; }
+.kaw-step-head h2 { margin: 0; font-size: 17px; }
+.kaw-step-head p { margin: 4px 0 0; color: var(--kaw-muted); }
+.kaw-wfoot { display: none; position: sticky; bottom: 0; z-index: 5; align-items: center; justify-content: space-between; gap: 12px; margin: 4px 0 24px; padding: 12px 18px; background: rgba(255, 255, 255, .94); backdrop-filter: blur(8px); border: 1px solid var(--kaw-line); border-radius: var(--kaw-radius); box-shadow: 0 -4px 20px rgba(20, 23, 28, .05); }
+.kaw-wizard.is-ready .kaw-wfoot { display: flex; }
+.kaw-wcount { color: var(--kaw-muted); font-size: 13px; }
+.kaw-wfoot .kaw-btn[hidden] { display: none; }
+.kaw-more { border-top: 1px solid var(--kaw-line); }
+.kaw-app .kaw-more > summary { padding: 14px 20px; cursor: pointer; font-weight: 600; color: var(--kaw-accent); }
+.kaw-review { padding: 8px 20px 4px; display: grid; gap: 12px; }
+.kaw-review-sec { border: 1px solid var(--kaw-line); border-radius: 12px; padding: 12px 14px; }
+.kaw-review-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; color: var(--kaw-text); }
+.kaw-review dl { display: grid; grid-template-columns: minmax(120px, 190px) 1fr; gap: 6px 14px; margin: 0; font-size: 13px; }
+.kaw-review dt { color: var(--kaw-muted); }
+.kaw-review dd { margin: 0; color: var(--kaw-text); overflow-wrap: anywhere; }
+.kaw-kw-step { padding: 18px 20px; display: grid; gap: 16px; }
+.kaw-kw-upload { display: grid; gap: 10px; }
+.kaw-kw-upload-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.kaw-kw-upload-row .kaw-btn { margin-left: auto; }
+.kaw-kw-listhead { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding-top: 6px; border-top: 1px solid var(--kaw-line); }
+.kaw-kw-table { max-height: 360px; overflow: auto; border: 1px solid var(--kaw-line); border-radius: 10px; }
+.kaw-kw-step .kaw-kw-tools { padding: 0; border: 0; }
+@media (max-width: 782px) {
+	.kaw-wsteps li { min-width: 46%; }
+	.kaw-review dl { grid-template-columns: 1fr; }
+}
+
+/* Dropdown arrow on every AutoWriter select (our background rule hid WordPress's arrow). */
+.kaw-app select {
+	-webkit-appearance: none;
+	appearance: none;
+	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 20 20' fill='%235d6570'%3E%3Cpath d='M5.3 7.3a1 1 0 0 1 1.4 0L10 10.6l3.3-3.3a1 1 0 1 1 1.4 1.4l-4 4a1 1 0 0 1-1.4 0l-4-4a1 1 0 0 1 0-1.4z'/%3E%3C/svg%3E");
+	background-repeat: no-repeat;
+	background-position: right 10px center;
+	background-size: 16px;
+	padding-right: 34px;
+}
+
+/* Schedule, redesigned */
+.kaw-app .kaw-sched[hidden] { display: none; }
+.kaw-sched { padding: 0; overflow: hidden; }
+.kaw-sched-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 20px 24px 14px; }
+.kaw-sched-title { display: flex; align-items: center; gap: 14px; }
+.kaw-sched-title > .dashicons { width: 40px; height: 40px; font-size: 20px; border-radius: 12px; display: grid; place-items: center; background: var(--kaw-accent-soft); color: var(--kaw-accent); }
+.kaw-sched-title h2 { margin: 0; font-size: 17px; }
+.kaw-sched-title p { margin: 3px 0 0; color: var(--kaw-muted); font-size: 13px; }
+.kaw-app .kaw-toggle { display: inline-flex; align-items: center; gap: 10px; padding: 7px 14px 7px 8px; border: 1px solid var(--kaw-line2); border-radius: 999px; background: var(--kaw-card); color: var(--kaw-soft); font-weight: 600; font-size: 13px; cursor: pointer; }
+.kaw-app .kaw-toggle:hover { border-color: var(--kaw-accent); }
+.kaw-toggle-track { width: 36px; height: 20px; border-radius: 999px; background: var(--kaw-card3); position: relative; transition: background .15s; }
+.kaw-toggle-track::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.2); transition: transform .15s; }
+.kaw-app .kaw-toggle.is-on { border-color: var(--kaw-win); color: var(--kaw-win); background: var(--kaw-win-soft); }
+.kaw-toggle.is-on .kaw-toggle-track { background: var(--kaw-win); }
+.kaw-toggle.is-on .kaw-toggle-track::after { transform: translateX(16px); }
+.kaw-sched-info { display: flex; align-items: center; gap: 8px; margin: 0 24px 18px; padding: 10px 14px; border-radius: 10px; font-size: 13px; background: var(--kaw-accent-soft); color: var(--kaw-soft); }
+.kaw-sched-info .dashicons { color: var(--kaw-accent); font-size: 18px; width: 18px; height: 18px; flex: none; }
+.kaw-sched-info.is-warn { background: var(--kaw-warn-soft); }
+.kaw-sched-info.is-warn .dashicons { color: var(--kaw-warn); }
+.kaw-sched-info.is-muted { background: var(--kaw-card2); color: var(--kaw-muted); }
+.kaw-sched-info.is-muted .dashicons { color: var(--kaw-faint); }
+.kaw-sched-info a { margin-left: auto; white-space: nowrap; font-weight: 600; }
+.kaw-sched .kaw-week { margin: 0 24px; border-radius: 12px; }
+.kaw-sched.is-paused .kaw-week { opacity: .72; }
+.kaw-sched .kaw-day { min-height: 0; }
+.kaw-sched .kaw-day-head { flex-direction: row; justify-content: space-between; align-items: center; gap: 6px; padding: 10px 12px; background: var(--kaw-shell); }
+.kaw-day-name { font-weight: 700; color: var(--kaw-text); font-size: 13.5px; display: flex; align-items: center; gap: 6px; }
+.kaw-day-name em { font-style: normal; font-size: 10.5px; font-weight: 700; color: var(--kaw-accent); background: #fff; border-radius: 999px; padding: 1px 6px; }
+.kaw-sched .kaw-day.is-today .kaw-day-head { background: var(--kaw-accent-soft); }
+.kaw-mini-switch { position: relative; display: inline-block; width: 30px; height: 17px; flex: none; cursor: pointer; }
+.kaw-mini-switch input { position: absolute; opacity: 0; width: 0; height: 0; }
+.kaw-mini-switch span { position: absolute; inset: 0; border-radius: 999px; background: var(--kaw-card3); transition: background .15s; }
+.kaw-mini-switch span::after { content: ""; position: absolute; top: 2px; left: 2px; width: 13px; height: 13px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.2); transition: transform .15s; }
+.kaw-mini-switch input:checked + span { background: var(--kaw-accent); }
+.kaw-mini-switch input:checked + span::after { transform: translateX(13px); }
+.kaw-mini-switch input:focus-visible + span { box-shadow: 0 0 0 3px var(--kaw-accent-soft); }
+.kaw-sched .kaw-day-slots { padding: 12px 8px 6px; gap: 6px; min-height: 64px; justify-content: flex-start; }
+.kaw-sched .kaw-slot { font-size: 13px; padding: 4px 4px 4px 10px; background: #fff; border: 1px solid var(--kaw-line2); }
+.kaw-slot-empty { font-size: 12px; color: var(--kaw-faint); padding-top: 6px; }
+.kaw-day-add { padding: 0 8px 12px; text-align: center; }
+.kaw-app .kaw-day-plus { border: 1px dashed var(--kaw-line2); background: transparent; color: var(--kaw-muted); border-radius: 999px; padding: 3px 10px; font-size: 12px; cursor: pointer; }
+.kaw-app .kaw-day-plus:hover { border-color: var(--kaw-accent); color: var(--kaw-accent); }
+.kaw-day-add input[type=time] { width: 100%; max-width: 120px; padding: 4px 6px; font-size: 13px; }
+.kaw-sched-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 16px 24px 0; padding: 12px 14px; border-radius: 12px; background: var(--kaw-shell); border: 1px solid var(--kaw-line); }
+.kaw-sched .kaw-sched-add { margin: 0; gap: 8px; color: var(--kaw-muted); font-size: 13.5px; }
+.kaw-sched .kaw-sched-add select { min-width: 0; padding-top: 6px; padding-bottom: 6px; height: 36px; }
+.kaw-timepick { display: inline-flex; align-items: center; gap: 4px; padding: 0 2px; }
+.kaw-timepick b { color: var(--kaw-faint); }
+.kaw-timepick select { width: 70px; }
+.kaw-sched .kaw-sched-bar .kaw-link-btn { margin-left: 0; }
+.kaw-sched .kaw-sched-foot { margin: 16px 0 0; padding: 14px 24px; background: var(--kaw-shell); border-top: 1px solid var(--kaw-line); }
+.kaw-sched .kaw-sched-foot .kaw-sub { display: inline-flex; align-items: center; gap: 6px; }
+.kaw-sched .kaw-sched-foot .kaw-sub .dashicons { font-size: 16px; width: 16px; height: 16px; }
+@media (max-width: 960px) {
+	.kaw-sched .kaw-week { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+	.kaw-sched-head { flex-wrap: wrap; }
+}
+
+/* ==========================================================
+   Design v2 (from the Schedule screen), applied to every screen:
+   icon tiles in panel headers, soft info strips, tinted footers.
+   ========================================================== */
+.kaw-panel { border-radius: 16px; box-shadow: 0 1px 3px rgba(20, 23, 28, .05); }
+.kaw-panel-head { padding: 18px 22px; border-bottom: 1px solid var(--kaw-line); }
+.kaw-panel-head h2 { font-size: 16px; font-weight: 700; gap: 12px; }
+.kaw-panel-head h2 .dashicons { width: 36px; height: 36px; font-size: 18px; border-radius: 11px; display: inline-grid; place-items: center; background: var(--kaw-accent-soft); color: var(--kaw-accent); flex: none; }
+.kaw-panel-head p { margin: 2px 0 0 48px; font-size: 12.5px; }
+.kaw-field { padding: 16px 22px; }
+.kaw-field > label, .kaw-field > .kaw-label { font-size: 13.5px; }
+
+/* Info strips instead of heavy notices */
+.kaw-notice { border-radius: 12px; border: 0; padding: 12px 16px; font-size: 13px; display: flex; align-items: center; gap: 10px; }
+.kaw-notice .dashicons { flex: none; }
+.kaw-notice.is-success { background: var(--kaw-win-soft); color: #166534; }
+.kaw-notice.is-error { background: var(--kaw-live-soft); color: #991b1b; }
+.kaw-notice.is-warning { background: var(--kaw-warn-soft); color: #92400e; }
+
+/* Switches: same as the schedule's */
+.kaw-switch .track { width: 36px; height: 20px; background: var(--kaw-card3); }
+.kaw-switch .track::after { top: 2px; left: 2px; width: 16px; height: 16px; }
+.kaw-switch input:checked + .track::after { transform: translateX(16px); }
+
+/* Save bars: tinted footer like the schedule cards */
+.kaw-savebar { background: rgba(247, 248, 250, .96); border-radius: 14px; padding: 14px 22px; }
+
+/* Stats: soft cards */
+.kaw-strip { border-radius: 16px; }
+.kaw-strip-label { text-transform: uppercase; letter-spacing: .04em; font-size: 11px; font-weight: 700; color: var(--kaw-faint); }
+
+/* Tables */
+.kaw-table th { background: var(--kaw-shell); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--kaw-faint); }
+.kaw-table td { vertical-align: middle; }
+
+/* Generation list and recent articles: chip-like status */
+.kaw-job { padding: 14px 22px; }
+.kaw-r-thumb { border-radius: 8px; }
+
+/* Header pills: compact */
+.kaw-header-right { gap: 8px; }
+.kaw-header-right .kaw-pill { height: 32px; padding: 0 12px; }
+
+/* Settings: provider rows look like schedule days */
+.kaw-prov > summary { padding: 14px 22px; }
+.kaw-prov-body { padding: 4px 22px 18px 56px; }
+.kaw-chip { border-radius: 999px; padding: 3px 9px; }
+
+/* Prompts screen */
+.kaw-notice.is-info { background: var(--kaw-accent-soft); color: var(--kaw-soft); }
+.kaw-notice.is-info .dashicons { color: var(--kaw-accent); }
+.kaw-prompt { border-bottom: 1px solid var(--kaw-line); }
+.kaw-prompt:last-child { border-bottom: 0; }
+.kaw-app .kaw-prompt > summary { display: flex; align-items: center; gap: 10px; padding: 14px 22px; color: var(--kaw-text); font-size: 14px; list-style: none; }
+.kaw-prompt > summary::-webkit-details-marker { display: none; }
+.kaw-prompt > summary::before { content: "\f345"; font: normal 16px/1 dashicons; color: var(--kaw-faint); transition: transform .15s; }
+.kaw-prompt[open] > summary::before { transform: rotate(90deg); }
+.kaw-prompt-title { font-weight: 700; }
+.kaw-prompt > summary .kaw-sub { margin-left: auto; }
+.kaw-prompt-body { padding: 0 22px 18px 48px; display: grid; gap: 10px; }
+.kaw-prompt-body .kaw-help { margin: 0; }
+.kaw-prompt-body textarea { font: 12.5px/1.6 Menlo, Consolas, monospace; background: var(--kaw-shell); }
+.kaw-prompt-reset { font-size: 12.5px; color: var(--kaw-muted); display: inline-flex; gap: 6px; align-items: center; }
+
+/* Settings → My links */
+.kaw-mylinks { display: grid; gap: 8px; }
+.kaw-mylinks-rows { display: grid; gap: 8px; }
+.kaw-mylink { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.3fr) minmax(0, 1fr) 118px 30px; gap: 6px; align-items: center; padding: 8px; border: 1px solid var(--kaw-line); border-radius: 10px; background: var(--kaw-shell); }
+.kaw-mylink input, .kaw-mylink select { min-height: 34px; font-size: 13px; }
+.kaw-app .kaw-mylink-x { width: 30px; height: 30px; }
+.kaw-mylinks > .kaw-btn { justify-self: start; }
+@media (max-width: 1100px) { .kaw-mylink { grid-template-columns: 1fr 1fr; } }
+/* My links: stacked rows (the Settings column is narrow) */
+.kaw-mylink { grid-template-columns: minmax(0, 1fr) 120px 30px; grid-template-areas: "url rel x" "keys keys keys" "anchor anchor anchor"; }
+.kaw-mylink input[type=url] { grid-area: url; }
+.kaw-mylink input:nth-of-type(2) { grid-area: keys; }
+.kaw-mylink input:nth-of-type(3) { grid-area: anchor; }
+.kaw-mylink select { grid-area: rel; }
+.kaw-mylink .kaw-mylink-x { grid-area: x; }
+@media (max-width: 1100px) { .kaw-mylink { grid-template-columns: minmax(0, 1fr) 120px 30px; } }

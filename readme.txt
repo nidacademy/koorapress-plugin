@@ -4,7 +4,7 @@ Tags: football, soccer, rss, ai, autoblog
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.0.0
+Stable tag: 1.2.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -66,9 +66,21 @@ This plugin connects to these services:
 
 * **OpenRouter** (https://openrouter.ai): article text and the model list. The source text of the selected news reports, your prompt settings and your API key are sent when an article is written. OpenRouter terms: https://openrouter.ai/terms, privacy: https://openrouter.ai/privacy
 * **The RSS feeds you add** (default: BBC Sport, The Guardian, ESPN, Sky Sports, 90min): feeds and the linked article pages are downloaded to read the story.
+* **Image providers you turn on** (Pollinations.ai, Pexels, Cloudflare Workers AI, Google Gemini, fal.ai, Replicate, Runware, kie.ai, ModelScope): the image prompt or search words and your key for that provider are sent when an image is made. Only Pollinations.ai is on by default.
+* **Bing News** (https://www.bing.com/news): the keyword is searched when you use Generate with "Latest news".
 * **GitHub** (https://github.com/nidacademy/koora-autowriter): checks for new releases for automatic updates. No site data is sent.
 
+== Credits ==
+
+The writing method in the default prompts is adapted from claude-blog by Daniel Agrici (MIT, https://github.com/AgriciDaniel/claude-blog) and the FLOW prompt library (CC BY 4.0, https://github.com/AgriciDaniel/flow), rewritten for football news.
+
 == Changelog ==
+
+= 1.2.0 =
+* Generate screen (one article from a keyword), Automation screen (schedule and feeds), global Settings, nine image providers with automatic failover, AI images in articles.
+
+= 1.1.0 =
+* Arabic articles, Arabic SEO checks and power words, Arabic featured images, and links to league, team and section pages.
 
 = 1.0.0 =
 * First public release on GitHub, with automatic updates from GitHub releases.

@@ -25,11 +25,14 @@ class KAW_AI {
 			'response_format' => array( 'type' => 'json_object' ),
 			'usage'           => array( 'include' => true ),
 		);
+		if ( ! empty( $opts['reasoning'] ) ) {
+			$body['reasoning'] = array( 'effort' => (string) $opts['reasoning'] );
+		}
 
 		$res = wp_remote_post(
 			self::ENDPOINT,
 			array(
-				'timeout' => 180,
+				'timeout' => (int) ( $opts['timeout'] ?? 180 ),
 				'headers' => array(
 					'Authorization' => 'Bearer ' . $key,
 					'Content-Type'  => 'application/json',
@@ -45,9 +48,17 @@ class KAW_AI {
 		}
 		$code = wp_remote_retrieve_response_code( $res );
 		$data = json_decode( wp_remote_retrieve_body( $res ), true );
-		if ( 200 !== $code || empty( $data['choices'][0]['message']['content'] ) ) {
+		if ( 200 !== $code || ! empty( $data['error'] ) ) {
 			$msg = $data['error']['message'] ?? ( 'HTTP ' . $code );
 			return new WP_Error( 'kaw_api', 'OpenRouter error: ' . $msg );
+		}
+		if ( empty( $data['choices'][0]['message']['content'] ) ) {
+			// Free and reasoning models sometimes answer with no text at all.
+			return new WP_Error( 'kaw_api', sprintf(
+				'%s returned an empty reply (finish reason: %s). Try again or choose another model; free models often do this.',
+				$data['model'] ?? $body['model'],
+				$data['choices'][0]['finish_reason'] ?? 'none'
+			) );
 		}
 
 		return array(
@@ -58,8 +69,66 @@ class KAW_AI {
 				'prompt_tokens'     => (int) ( $data['usage']['prompt_tokens'] ?? 0 ),
 				'completion_tokens' => (int) ( $data['usage']['completion_tokens'] ?? 0 ),
 				'cost'              => (float) ( $data['usage']['cost'] ?? 0 ),
+				'reasoning_tokens'  => (int) ( $data['usage']['completion_tokens_details']['reasoning_tokens'] ?? 0 ),
 			),
 		);
+	}
+
+	/**
+	 * chat() for replies that must be JSON. A reply that is cut off or unreadable is
+	 * retried once, with twice the room and (for models that think first) less thinking.
+	 * The cost of both attempts is added up in the usage of the returned reply.
+	 *
+	 * @return array|WP_Error chat() result plus 'data' (decoded array or null) and 'max_tokens'.
+	 */
+	public static function chat_json( array $messages, array $opts = array() ) {
+		$max = (int) ( $opts['max_tokens'] ?? KAW_Settings::get( 'max_tokens' ) );
+		$a   = self::chat( $messages, array( 'max_tokens' => $max ) + $opts );
+		if ( is_wp_error( $a ) ) {
+			return $a;
+		}
+		$a['max_tokens'] = $max;
+		$a['data']       = self::parse_json( $a['content'] );
+		if ( is_array( $a['data'] ) && 'length' !== $a['finish'] ) {
+			return $a;
+		}
+
+		$more = min( 32000, $max * 2 );
+		$why  = 'length' === $a['finish'] ? sprintf( 'was cut off at %d tokens', $max ) : 'was not valid JSON';
+		KAW_Logger::info( 'ai', sprintf( 'The reply from %s %s; trying once more.', $a['model'], $why ), array( 'usage' => $a['usage'], 'finish' => $a['finish'], 'new_limit' => $more ) );
+		$retry = array( 'max_tokens' => $more, 'timeout' => 300 ) + $opts;
+		if ( $a['usage']['reasoning_tokens'] > 0 ) {
+			$retry['reasoning'] = 'low';
+		}
+		$b = self::chat( $messages, $retry );
+		if ( is_wp_error( $b ) ) {
+			KAW_Logger::error( 'ai', 'Second attempt failed: ' . $b->get_error_message() );
+			return $a;
+		}
+		foreach ( $a['usage'] as $k => $v ) {
+			$b['usage'][ $k ] += $v;
+		}
+		$b['max_tokens'] = $more;
+		$b['data']       = self::parse_json( $b['content'] );
+		if ( ! is_array( $b['data'] ) && is_array( $a['data'] ) ) {
+			$a['usage'] = $b['usage']; // The first reply was usable after all; keep both costs.
+			return $a;
+		}
+		return $b;
+	}
+
+	/** Why a reply could not be used, in words that say what to change. */
+	public static function unreadable_reason( array $r ) {
+		$think = $r['usage']['reasoning_tokens'] ?? 0;
+		if ( 'length' === ( $r['finish'] ?? '' ) ) {
+			return sprintf(
+				'%s did not finish the article: its reply was cut off twice (limit %d tokens%s). Choose a stronger text model, or raise Max output tokens in Settings.',
+				$r['model'],
+				$r['max_tokens'] ?? 0,
+				$think ? sprintf( '; %d tokens went to thinking over both attempts', $think ) : ''
+			);
+		}
+		return sprintf( '%s did not answer in the required format (invalid JSON) in two attempts. Choose a stronger text model.', $r['model'] );
 	}
 
 	/**

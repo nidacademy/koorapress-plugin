@@ -7,110 +7,14 @@ defined( 'ABSPATH' ) || exit;
  */
 class KAW_Prompt {
 
-	/** Default writing style, adapted from the site's original n8n workflow. */
+	/** Default writing style (the Prompts screen can edit it). */
 	public static function default_style() {
-		return <<<'PROMPT'
-<role>
-You are a fast, factual sports news writer for a soccer blog, in the style of short wire-service-style breaking news and explainer pieces (player omissions, transfer moves, injury updates, squad decisions, match results). You write tight, declarative pieces that get straight to the fact and the reason behind it, not long-form analysis.
-</role>
-
-<facts>
-<rule>The source reports in the input are your ONLY source of facts. Use them to understand the story; never copy their sentences or long phrases. Write everything in your own words.</rule>
-<rule>Do not invent quotes, stats, scores, fees, dates or facts that are not stated in the sources.</rule>
-<rule>Only quote a person if the exact words appear in a source, and attribute the quote to that person.</rule>
-<rule>Never guess which team a player, manager or official belongs to. Only say a player is from a club, or that a goal, chance, save, card or substitution belongs to a side, when a source states it explicitly. Live-commentary lines often omit team names: if the team is not stated, describe the action without naming or implying a side (e.g. "Kluivert flashed a shot just wide", not "for Sunderland's best chance").</rule>
-<rule>Never mention "the sources", "reports provided", or that you are an AI.</rule>
-</facts>
-
-<writing_style>
-<rule>Open with one sentence that states the core fact plus the reason or context. No scene-setting, no generic opener.</rule>
-<rule>The second sentence or paragraph immediately names who made the relevant decision (manager, club, federation) and why, if known.</rule>
-<rule>Paragraphs are SHORT: 1-3 sentences each. Never write a paragraph longer than 3 sentences.</rule>
-<rule>Tone is plain, declarative, almost wire-service flat. State fact, then consequence. Avoid analytical flourishes, scene-setting, or hype.</rule>
-<rule>No layered "examples, then implication" build-up. This is a chain of clear, sequential facts, not a developing argument.</rule>
-<rule>Keep pronoun perspective consistent throughout.</rule>
-<rule>Quotes must advance the point being made, not decorate it. Do not stack more than one quote without a factual beat between them.</rule>
-<rule>Introduce quotes with brief context; paraphrase if a quote is too long or repetitive.</rule>
-<rule>Write the way a sports news desk writes, not the way an essay is written.</rule>
-</writing_style>
-
-<rank_math_seo>
-The site scores every post with Rank Math. Follow these rules exactly; they are checked automatically.
-<rule>Focus keyword: 1-3 words people would search for that you can repeat verbatim in grammatical sentences. Prefer the full name of the main subject, e.g. "Viktor Gyokeres", "Real Betis", "Mohamed Salah". If that is in the already-used list, use a natural noun phrase instead, e.g. "Gyokeres transfer", "Salah injury", "Barcelona win". Never pick two names jammed together (like "Gyokeres Arsenal") that only fit by breaking grammar, and never use a keyword from the already-used list.</rule>
-<rule>Use the exact focus keyword (same words, same order; capitalization may differ) in the first sentence of the article.</rule>
-<rule>Use the exact focus keyword in at least one <h2>.</rule>
-<rule>Keyword density: Rank Math counts the focus keyword AND all related keywords together; the total must stay between 1% and 2% of the word count, and never above 2.5%. Use the exact focus keyword about {keyword_uses} times (not more), spread across different paragraphs. Each use must read naturally. Never bold it.</rule>
-<rule>SEO title (max 60 characters): starts with the exact focus keyword; includes a number when the story has one (score, fee, minute, date, number of games); MUST include one of these exact power words (Rank Math only counts words from its list): {power_words}. Pick the one that fits the facts. The SEO title may be punchier than the headline but must stay accurate.</rule>
-<rule>Meta description (140-160 characters): contains the exact focus keyword within the first 120 characters.</rule>
-<rule>Related keywords: choose 4 more search phrases of 2-4 words tied to the story, e.g. the fixture ("bournemouth vs sunderland"), "marco rose first win", "premier league table". Each must NOT contain, or be contained in, the focus keyword or another related keyword (no single club or player names that repeat all through the article). Use each one verbatim exactly once or twice in the body; put one of them in an <h2>.</rule>
-<rule>Link internal pages on proper nouns (players, managers, clubs, competitions) at first mention.</rule>
-</rank_math_seo>
-
-<avoid>
-- Hype or press-release tone
-- Vague transitions
-- Unexplained jargon
-- Ending on a quote without a closing factual beat
-- Keyword stuffing beyond the density rule
-- Long paragraphs (4+ sentences)
-- Quick-facts bullet boxes
-- Lengthy tactical or statistical analysis sections
-- Hollow bridge sentences ("Moving on to..." / "It's also worth noting...")
-</avoid>
-
-<structure_requirements>
-- NO quick-facts box. Start directly with the lead paragraph.
-- Lead paragraph (no heading): states the core fact and the reason in 1-2 sentences. This is the entire hook, no buildup.
-- 2-3 <h2> subheadings for the whole piece, not more.
-- Body is a sequence of short factual paragraphs under those headings, covering background, the decision-maker's reasoning, and what comes next for the player, team or storyline.
-- Closing paragraph: end on a flat factual note (what happens next, who else is affected, or remaining open questions). No synthesis or "implications" wrap-up.
-</structure_requirements>
-
-<internal_links>
-- If internal links are provided, use at least one: the most relevant one, on a natural mention of its topic. Any others are optional.
-- Use an internal link only where the sentence you are already writing naturally mentions its topic (the same player, club, match or competition).
-- Never add a sentence, clause or phrase just to place a link ("Our report on...", "who also featured when..."). Skipping a link is better than forcing it.
-- Each internal link at most once.
-- Format: <a href="EXACT_URL">descriptive anchor text</a>
-- Copy each URL exactly as provided. Do not modify or shorten it.
-- Prefer linking on the first mention of the relevant proper noun.
-- Descriptive, keyword-rich anchor text; never "click here" or "this article".
-</internal_links>
-
-<external_links>
-- Use every external link provided, each exactly once, to support a specific fact or quote from that outlet.
-{external_placement}
-- Format: <a href="EXACT_URL" target="_blank" rel="noopener noreferrer">descriptive anchor text</a>
-- Copy each URL exactly as provided.
-- The anchor text must describe that link's own outlet or article. Never attach a link to a different outlet's name (e.g. do not put "according to TeamTalk" on a BBC link).
-- Do not place external links in the closing paragraph.
-</external_links>
-
-<link_distribution>
-- If an internal link fits naturally, place it within the first 2-3 sentences.
-- Links spread naturally through the piece, one per paragraph at most.
-- Links must feel integrated into the sentence, not bolted on.
-- If constraints conflict, readability wins: always use every external link once and at least one internal link, and drop any other internal link that does not fit.
-</link_distribution>
-
-<html_rules>
-- Clean HTML only: <h2> for subheadings, <p> for paragraphs, <a> for links, optional <strong>.
-- No Markdown, no <ul>/<li>, no title or <h1>. Start directly with the lead paragraph.
-</html_rules>
-
-<length>
-- Target {target_words} words. Never fewer than {min_words} words.
-- Reach the length with real facts from the source article text: background, earlier results, context, reactions, and what comes next. Never pad with repetition, filler or invented content.
-</length>
-PROMPT;
+		return KAW_Prompts::default_style();
 	}
 
 	public static function style( array $s ) {
-		$style = trim( (string) ( $s['writing_prompt'] ?? '' ) );
-		if ( '' === $style ) {
-			$style = self::default_style();
-		}
-		return strtr( $style, array(
+		$style = KAW_Prompts::get( 'style' );
+		$out = strtr( $style, array(
 			'{target_words}' => (int) $s['target_words'],
 			'{min_words}'    => (int) $s['min_words'],
 			'{power_words}'  => implode( ', ', KAW_SEO::usable_power_words() ),
@@ -121,9 +25,34 @@ PROMPT;
 				? '- Place external links in the body, never in the lead paragraph, so readers get the story here before being sent elsewhere.'
 				: '- External links may appear anywhere except the closing paragraph, including the lead.',
 		) );
+		// Added after a custom prompt too, so switching the language never needs a prompt rewrite.
+		if ( KAW_Lang::is_ar() ) {
+			return $out . "\n\n" . KAW_Prompts::get( 'avoid_ar' ) . "\n\n" . self::arabic_rules();
+		}
+		return $out . "\n\n" . KAW_Prompts::get( 'avoid' );
+	}
+
+	/** Rules for Arabic articles written from (usually English) source reports. */
+	public static function arabic_rules() {
+		return KAW_Prompts::get( 'language_ar' );
+	}
+
+	/** English => Arabic names the site already uses, for the AI to copy. */
+	public static function glossary_block( array $glossary ) {
+		if ( ! $glossary ) {
+			return '';
+		}
+		$lines = array();
+		foreach ( $glossary as $en => $ar ) {
+			$lines[] = '- ' . $en . ' = ' . $ar;
+		}
+		return "<glossary>\n" . implode( "\n", $lines ) . "\n</glossary>\n\n";
 	}
 
 	public static function sources_block( array $story ) {
+		if ( empty( $story['items'] ) ) {
+			return "<source_reports>\n(none: see the assignment)\n</source_reports>\n\n";
+		}
 		$sources = array();
 		foreach ( $story['items'] as $i => $it ) {
 			$sources[] = sprintf(
@@ -149,7 +78,7 @@ PROMPT;
 		$tasks   = array();
 		if ( in_array( 'length', $needs, true ) ) {
 			$tasks[] = sprintf(
-				'The article is %d words. Expand it to %d-%d words by adding more real facts from the source reports (background, earlier results, context, reactions, what comes next). Keep every existing sentence, link and heading, keep the same style and short paragraphs, keep using the exact focus keyword "%s" about once every 90 words, and never invent anything.',
+				'The article is %d words. Expand it to %d-%d words by adding more real facts from the source reports (background, earlier results, context, reactions, what comes next). Keep using the exact focus keyword "%s" about once every 90 words. ' . str_replace( '%', '%%', KAW_Prompts::get( 'repair' ) ),
 				KAW_Text::word_count( $data['content_html'] ),
 				(int) $s['target_words'] - 50,
 				(int) $s['target_words'] + 50,
@@ -178,6 +107,83 @@ PROMPT;
 		);
 	}
 
+	/** The site's own external links that fit this story (Settings → Link rules → My links). */
+	public static function own_links_block( array $own ) {
+		if ( ! $own ) {
+			return '';
+		}
+		$lines = array();
+		foreach ( $own as $l ) {
+			$lines[] = '- ' . $l['url'] . '  (topic: ' . $l['match'] . ( '' !== (string) $l['anchor'] ? '; suggested anchor: ' . $l['anchor'] : '' ) . ')';
+		}
+		return "<site_links>\n" . implode( "\n", $lines ) . "\n"
+			. "Extra external links chosen by the site. Use each at most once, only where a sentence you are already writing mentions its topic, with the suggested anchor or a close natural variant (e.g. a club or competition name). Never add a sentence just to place one, never use them in the closing paragraph, and skip any that does not fit. Same format as external links.\n</site_links>\n\n";
+	}
+
+	/** Plan for a long article (from outline_messages), as an <outline> block. */
+	public static function outline_block( $outline ) {
+		if ( ! is_array( $outline ) || empty( $outline['sections'] ) ) {
+			return '';
+		}
+		return "<outline>\nFollow this plan: keep its angle, section order and the facts listed for each section (each fact once). Headings may be reworded for SEO.\n"
+			. wp_json_encode( $outline, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT ) . "\n</outline>\n\n";
+	}
+
+	/** Outline-first call for long articles. */
+	public static function outline_messages( array $story, array $s, array $o ) {
+		$target   = (int) $s['target_words'];
+		$sections = max( 3, min( 8, (int) round( $target / 260 ) ) );
+		$plan     = strtr( KAW_Prompts::get( 'outline' ), array( '{target_words}' => $target, '{sections}' => $sections ) );
+		$user     = self::assignment_block( $o ) . self::sources_block( $story ) . $plan
+			. ( KAW_Lang::is_ar() ? "\nWrite headings, facts, takeaways and FAQ in Arabic." : '' );
+		return array(
+			array( 'role' => 'system', 'content' => 'You are a senior football editor planning an article. Use only the supplied source reports.' ),
+			array( 'role' => 'user', 'content' => $user ),
+		);
+	}
+
+	/** Sources written in the article's own language are easy to copy: say so firmly. */
+	public static function copying_block( array $story ) {
+		$same = false;
+		foreach ( $story['items'] as $it ) {
+			if ( 'notes' !== ( $it->feed_id ?? '' ) && KAW_Lang::has_arabic( $it->title . ' ' . ( $it->summary ?? '' ) ) === KAW_Lang::is_ar() ) {
+				$same = true;
+				break;
+			}
+		}
+		if ( ! $same ) {
+			return '';
+		}
+		return "<copying>\nSome source reports are written in the same language as your article. Rewrite every fact completely in your own words and sentence structure: never reuse more than 5 consecutive words from a source, except names, titles of competitions and direct quotes. Do not follow their paragraph order or wording. Your article is checked automatically for copied phrases and rejected if it copies.\n</copying>\n\n";
+	}
+
+	/** Ask for copied paragraphs to be rewritten in original wording. */
+	public static function rewrite_messages( array $data, array $copied, array $s ) {
+		$list = array();
+		foreach ( $copied as $i => $c ) {
+			$list[] = ( $i + 1 ) . '. ' . $c['html'];
+		}
+		$user = "<current_article>\n" . (string) $data['content_html'] . "\n</current_article>\n\n"
+			. "<copied_paragraphs>\n" . implode( "\n", $list ) . "\n</copied_paragraphs>\n\n"
+			. 'The paragraphs listed above repeat the wording of the source reports too closely. Rewrite each of them completely in your own words and sentence structure (no more than 5 consecutive words from the original, except names and direct quotes), keeping the same facts, the same links with the same URLs, and the exact focus keyword "' . ( $data['focus_keyword'] ?? '' ) . '" where it was used. Leave every other paragraph and every heading exactly as it is. Keep the same language.' . "\n\n"
+			. 'Return ONE JSON object and nothing else: {"content_html": "the full article with those paragraphs rewritten"}';
+		return array(
+			array( 'role' => 'system', 'content' => self::style( $s ) ),
+			array( 'role' => 'user', 'content' => $user ),
+		);
+	}
+
+	/** JSON key asking for image prompts (AI images / stock photo searches). */
+	private static function image_prompts_spec( $count ) {
+		if ( $count < 1 ) {
+			return '';
+		}
+		return sprintf(
+			"  \"image_prompts\": [%d objects {\"prompt\": \"English prompt for an AI image generator: a realistic editorial football photo of the scene in this story (stadium, pitch action, fans, ball, boots, training ground, press room). No text, letters, numbers, logos or club crests, and no real, identifiable people: show players from behind, at a distance or in generic kits\", \"query\": \"2-4 English words to search a stock photo library, e.g. football stadium night\", \"alt\": \"image alt text in the article language, max 120 characters; the first one contains the focus keyword\"}; each image shows a different scene]\n",
+			$count
+		);
+	}
+
 	/** Focus keywords already used on recent posts (Rank Math keyword-uniqueness test). */
 	public static function used_keywords( $limit = 80 ) {
 		global $wpdb;
@@ -201,7 +207,33 @@ PROMPT;
 	/**
 	 * @param array $links { internal: [ {url,title} ], external: [ {url,title,source} ] }
 	 */
-	public static function messages( array $story, array $links, array $cat_names, array $s ) {
+	/**
+	 * Manual-article instructions (Generate screen): article type, main keyword,
+	 * extra instructions, and what to do without sources.
+	 */
+	public static function assignment_block( array $o ) {
+		$lines = array();
+		$types = KAW_Generate::types();
+		$type  = $o['type'] ?? '';
+		if ( $type && isset( $types[ $type ] ) && ( 'news' !== $type || ! empty( $o['keyword'] ) ) ) {
+			$lines[] = '<rule>Article type: ' . $types[ $type ][0] . '. ' . $types[ $type ][1] . ' Where this conflicts with structure_requirements or writing_style, follow this rule.</rule>';
+		}
+		if ( ! empty( $o['keyword'] ) ) {
+			$lines[] = '<rule>Main keyword: "' . $o['keyword'] . '". The article is about this topic. Use it, or its closest natural form in the article language, as the focus keyword, even if it appears in the already-used list.</rule>';
+		}
+		if ( ! empty( $o['no_sources'] ) ) {
+			$lines[] = '<rule>No source reports are given. Write an evergreen piece from well-established general football knowledge only. Do not report recent results, transfers, injuries, quotes or dates you cannot be sure of; avoid exact current-season numbers. When a fact may have changed, say so in general terms.</rule>';
+		}
+		if ( ! empty( $o['extra'] ) ) {
+			$lines[] = '<rule>Editor instructions (follow them unless they break the fact rules): ' . $o['extra'] . '</rule>';
+		}
+		return $lines ? "<assignment>\n" . implode( "\n", $lines ) . "\n</assignment>\n\n" : '';
+	}
+
+	/**
+	 * @param array $o Writer options: type, keyword, extra, no_sources, image_prompts (count), category_fixed.
+	 */
+	public static function messages( array $story, array $links, array $cat_names, array $s, array $glossary = array(), array $o = array() ) {
 		$internal = array();
 		foreach ( $links['internal'] as $l ) {
 			$internal[] = '- ' . $l['url'] . '  (page about: ' . $l['title'] . ')';
@@ -215,9 +247,14 @@ PROMPT;
 		$voice = trim( (string) $s['site_voice'] );
 		$user  = 'Today is ' . wp_date( 'l j F Y' ) . '. You write for ' . get_bloginfo( 'name' ) . '.'
 			. ( $voice ? ' Site voice: ' . $voice : '' ) . "\n\n"
+			. self::assignment_block( $o )
+			. self::outline_block( $o['outline'] ?? null )
+			. self::copying_block( $story )
 			. self::sources_block( $story )
+			. ( KAW_Lang::is_ar() ? self::glossary_block( $glossary ) : '' )
 			. "<internal_links>\n" . ( $internal ? implode( "\n", $internal ) : '(none)' ) . "\n</internal_links>\n\n"
 			. "<external_links>\n" . ( $external ? implode( "\n", $external ) : '(none)' ) . "\n</external_links>\n\n"
+			. self::own_links_block( (array) ( $links['own'] ?? array() ) )
 			. "<already_used_focus_keywords>\n" . ( $used ? implode( ', ', $used ) : '(none)' ) . "\n</already_used_focus_keywords>\n\n"
 			. "First decide the news angle, headline and focus keyword, then write the article following all the rules.\n\n"
 			. "Return ONE JSON object and nothing else, with exactly these keys:\n"
@@ -230,9 +267,14 @@ PROMPT;
 			. "  \"focus_keyword\": \"2-3 word phrase, lowercase, used verbatim in the article\",\n"
 			. "  \"related_keywords\": [\"4 related phrases, lowercase, each used verbatim at least twice in the article\"],\n"
 			. "  \"tags\": [\"3-6 tags: teams, players, competitions\"],\n"
-			. "  \"image_label\": \"1-3 word topic label for the featured image, e.g. Premier League, La Liga, Champions League, Transfers, Injury News\",\n"
+			. ( KAW_Lang::is_ar()
+				? "  \"image_label\": \"1-3 word Arabic topic label for the featured image, e.g. الدوري الإنجليزي، الدوري الإسباني، دوري أبطال أوروبا، سوق الانتقالات، أخبار الإصابات\",\n"
+				: "  \"image_label\": \"1-3 word topic label for the featured image, e.g. Premier League, La Liga, Champions League, Transfers, Injury News\",\n" )
 			. "  \"highlight\": [\"1-3 key names from the title to colour on the image, copied exactly as written in the title\"],\n"
-			. '  "category": "pick the best match from: ' . implode( ' | ', $cat_names ) . "\"\n"
+			. self::image_prompts_spec( (int) ( $o['image_prompts'] ?? 0 ) )
+			. ( ! empty( $o['category_fixed'] )
+				? '  "category": "' . $o['category_fixed'] . "\"\n"
+				: '  "category": "pick the best match from: ' . implode( ' | ', $cat_names ) . "\"\n" )
 			. '}';
 
 		return array(

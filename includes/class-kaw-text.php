@@ -19,10 +19,22 @@ class KAW_Text {
 		'back', 'big', 'end', 'get', 'gets', 'set', 'take', 'time', 'year', 'still', 'make', 'way', 'ahead', 'could', 'keen',
 	);
 
+	/** Common Arabic words that make unrelated titles look alike. */
+	private static $stop_ar = array(
+		'في', 'من', 'على', 'إلى', 'الى', 'عن', 'مع', 'بعد', 'قبل', 'أمام', 'امام', 'ضد', 'بين', 'هذا', 'هذه', 'التي', 'الذي',
+		'بعد', 'خلال', 'حول', 'عند', 'منذ', 'كان', 'كانت', 'يكون', 'تكون', 'أن', 'إن', 'لم', 'لن', 'قد', 'ما', 'لا', 'كل',
+		'رسميا', 'عاجل', 'مباراة', 'المباراة', 'فوز', 'خسارة', 'تعادل', 'الدوري', 'كأس', 'الموسم', 'هدف', 'أهداف',
+	);
+
+	/**
+	 * Lowercase words separated by single spaces. Letters of any script are kept
+	 * (Arabic included); Arabic diacritics and the tatweel are removed.
+	 */
 	public static function normalize( $text ) {
 		$text = html_entity_decode( wp_strip_all_tags( (string) $text ), ENT_QUOTES, 'UTF-8' );
 		$text = remove_accents( mb_strtolower( $text ) );
-		return trim( preg_replace( '/[^a-z0-9]+/', ' ', $text ) );
+		$text = preg_replace( '/[\x{064B}-\x{065F}\x{0670}\x{0640}]/u', '', $text );
+		return trim( preg_replace( '/[^\p{L}\p{N}]+/u', ' ', $text ) );
 	}
 
 	/** Distinct meaningful tokens of a title. */
@@ -30,7 +42,7 @@ class KAW_Text {
 		$words = explode( ' ', self::normalize( $text ) );
 		$out   = array();
 		foreach ( $words as $w ) {
-			if ( strlen( $w ) > 2 && ! in_array( $w, self::$stop, true ) ) {
+			if ( mb_strlen( $w ) > 2 && ! in_array( $w, self::$stop, true ) && ! in_array( $w, self::$stop_ar, true ) ) {
 				$out[ $w ] = true;
 			}
 		}
@@ -62,6 +74,35 @@ class KAW_Text {
 		return $hit / count( $a );
 	}
 
+	/**
+	 * Paragraphs of the article that copy the sources: their text and how much of each is copied.
+	 *
+	 * @return array[] { html, text, ratio } most copied first.
+	 */
+	public static function copied_paragraphs( $html, $sources_text, $min = 0.2, $n = 8 ) {
+		$src = array_flip( self::shingles( $sources_text, $n ) );
+		$out = array();
+		preg_match_all( '#<p\b[^>]*>.*?</p>#is', (string) $html, $m );
+		foreach ( $m[0] as $p ) {
+			$sh = self::shingles( $p, $n );
+			if ( ! $sh ) {
+				continue;
+			}
+			$hit = 0;
+			foreach ( $sh as $s ) {
+				$hit += isset( $src[ $s ] ) ? 1 : 0;
+			}
+			$ratio = $hit / count( $sh );
+			if ( $ratio >= $min ) {
+				$out[] = array( 'html' => $p, 'text' => trim( wp_strip_all_tags( $p ) ), 'ratio' => round( $ratio, 2 ) );
+			}
+		}
+		usort( $out, function ( $a, $b ) {
+			return $b['ratio'] <=> $a['ratio'];
+		} );
+		return $out;
+	}
+
 	private static function shingles( $text, $n ) {
 		$w   = explode( ' ', self::normalize( $text ) );
 		$out = array();
@@ -82,7 +123,9 @@ class KAW_Text {
 		return false;
 	}
 
+	/** Words of any script (str_word_count only knows Latin letters and counts Arabic as 0). */
 	public static function word_count( $html ) {
-		return str_word_count( wp_strip_all_tags( (string) $html ) );
+		$text = html_entity_decode( wp_strip_all_tags( (string) $html ), ENT_QUOTES, 'UTF-8' );
+		return (int) preg_match_all( '/[\p{L}\p{N}][\p{L}\p{N}\p{M}\'’-]*/u', $text );
 	}
 }

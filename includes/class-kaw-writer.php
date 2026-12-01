@@ -11,64 +11,95 @@ class KAW_Writer {
 	const REPAIR_WORDS = 640; // Our count runs ~2% above Rank Math's, so aim clear of its 600 floor.
 
 	/**
-	 * Generate the next article if the schedule allows it.
+	 * Schedule of each automation: Fetch feeds and Bulk keywords run on their own,
+	 * each with its own on/off, articles per day and active hours.
+	 */
+	public static function automations() {
+		$s = KAW_Settings::all();
+		return array(
+			'feeds'    => array(
+				'label'   => 'Fetch feeds',
+				'source'  => 'auto',
+				'enabled' => ! empty( $s['enabled'] ),
+				'per_day' => (int) $s['posts_per_day'],
+				'start'   => (int) $s['active_start'],
+				'end'     => (int) $s['active_end'],
+			),
+			'keywords' => array(
+				'label'   => 'Bulk keywords',
+				'source'  => 'keyword',
+				'enabled' => ! empty( $s['kw_enabled'] ),
+				'per_day' => (int) $s['kw_per_day'],
+				'start'   => (int) $s['kw_start'],
+				'end'     => (int) $s['kw_end'],
+			),
+		);
+	}
+
+	/**
+	 * Queue the next article of every automation whose schedule allows it, then write them.
 	 *
-	 * @param bool $force Skip schedule checks (manual "generate now"). Budget and key checks still apply.
-	 * @return array|WP_Error Result with post_id, or WP_Error explaining why nothing ran.
+	 * @return array Per automation: job id, or WP_Error explaining why nothing ran.
 	 */
 	public static function generate_next( $force = false ) {
-		$s = KAW_Settings::all();
-
-		if ( ! $force ) {
-			if ( empty( $s['enabled'] ) ) {
-				return new WP_Error( 'kaw_off', 'Automation is turned off.' );
-			}
-			$hour = (int) current_time( 'G' );
-			if ( $hour < (int) $s['active_start'] || $hour >= (int) $s['active_end'] ) {
-				return new WP_Error( 'kaw_hours', 'Outside active hours.' );
-			}
-			if ( self::count_today() >= (int) $s['posts_per_day'] ) {
-				return new WP_Error( 'kaw_cap', 'Daily post limit reached.' );
-			}
-			$span = max( 1, (int) $s['active_end'] - (int) $s['active_start'] ) * HOUR_IN_SECONDS;
-			$gap  = 0.8 * $span / max( 1, (int) $s['posts_per_day'] );
-			if ( time() - (int) get_option( 'kaw_last_generate', 0 ) < $gap ) {
-				return new WP_Error( 'kaw_gap', 'Waiting for the next slot.' );
-			}
-		}
+		$s   = KAW_Settings::all();
+		$out = array();
 		if ( ! KAW_Settings::api_key() ) {
-			return new WP_Error( 'kaw_no_key', 'OpenRouter API key is not set.' );
+			return array( 'all' => new WP_Error( 'kaw_no_key', 'OpenRouter API key is not set.' ) );
 		}
 		if ( (float) $s['monthly_budget'] > 0 && KAW_Logger::month_cost() >= (float) $s['monthly_budget'] ) {
 			KAW_Logger::error( 'budget', 'Monthly budget reached; generation paused.' );
-			return new WP_Error( 'kaw_budget', 'Monthly budget reached.' );
+			return array( 'all' => new WP_Error( 'kaw_budget', 'Monthly budget reached.' ) );
 		}
 		if ( get_transient( self::LOCK ) ) {
-			return new WP_Error( 'kaw_locked', 'Another generation is running.' );
+			return array( 'all' => new WP_Error( 'kaw_locked', 'Another generation is running.' ) );
 		}
-
 		set_transient( self::LOCK, 1, 10 * MINUTE_IN_SECONDS );
-		update_option( 'kaw_last_generate', time(), false );
-		if ( function_exists( 'set_time_limit' ) ) {
-			@set_time_limit( 300 );
-		}
-
 		try {
-			$job_id = KAW_Jobs::enqueue_top( 'auto', false );
-			if ( is_wp_error( $job_id ) ) {
-				return $job_id;
+			$queued = false;
+			foreach ( self::automations() as $id => $a ) {
+				$due = $force ? true : self::due( $id, $a );
+				if ( is_wp_error( $due ) ) {
+					$out[ $id ] = $due;
+					continue;
+				}
+				update_option( 'kaw_last_generate_' . $id, time(), false );
+				$job        = 'keywords' === $id ? KAW_Keywords::enqueue_next( false ) : KAW_Jobs::enqueue_top( 'auto', false );
+				$out[ $id ] = $job;
+				$queued     = $queued || ! is_wp_error( $job );
 			}
-			KAW_Jobs::run_pending();
-			$job = KAW_Jobs::get( $job_id );
-			if ( $job && 'done' === $job->status ) {
-				return array( 'post_id' => (int) $job->post_id, 'status' => get_post_status( $job->post_id ), 'usage' => array( 'cost' => (float) $job->cost ) );
+			if ( $queued ) {
+				if ( function_exists( 'set_time_limit' ) ) {
+					@set_time_limit( 300 );
+				}
+				KAW_Jobs::run_pending();
 			}
-			return new WP_Error( 'kaw_job', $job && $job->message ? $job->message : 'Queued; it will be written in the background.' );
 		} finally {
 			delete_transient( self::LOCK );
 		}
+		return $out;
 	}
 
+	/** True when this automation may queue an article now. @return true|WP_Error */
+	private static function due( $id, array $a ) {
+		if ( ! $a['enabled'] ) {
+			return new WP_Error( 'kaw_off', $a['label'] . ' is turned off.' );
+		}
+		$hour = (int) current_time( 'G' );
+		if ( $hour < $a['start'] || $hour >= $a['end'] ) {
+			return new WP_Error( 'kaw_hours', 'Outside active hours.' );
+		}
+		if ( KAW_Jobs::count_today( $a['source'] ) >= $a['per_day'] ) {
+			return new WP_Error( 'kaw_cap', 'Daily article limit reached.' );
+		}
+		$gap = 0.8 * max( 1, $a['end'] - $a['start'] ) * HOUR_IN_SECONDS / max( 1, $a['per_day'] );
+		if ( time() - (int) get_option( 'kaw_last_generate_' . $id, 0 ) < $gap ) {
+			return new WP_Error( 'kaw_gap', 'Waiting for the next slot.' );
+		}
+		return true;
+	}
+
+	/** Articles made today by any means (dashboard counter). */
 	public static function count_today() {
 		$q = new WP_Query( array(
 			'post_type'      => 'post',
@@ -84,66 +115,226 @@ class KAW_Writer {
 		return max( count( $q->posts ), $by_created );
 	}
 
-	/** @return array|WP_Error */
-	public static function write_story( array $story ) {
-		$s          = KAW_Settings::all();
-		$categories = get_categories( array( 'hide_empty' => false ) );
-		$cat_names  = wp_list_pluck( $categories, 'name' );
+	/**
+	 * Writer options. Anything not given comes from the profile's settings:
+	 * feeds (Fetch feeds automation), keywords (Bulk keywords automation) or
+	 * manual (Generate: the default models from Settings).
+	 */
+	public static function resolve( array $opts ) {
+		$s       = KAW_Settings::all();
+		$profile = $opts['profile'] ?? 'feeds';
+		unset( $opts['profile'] );
+		if ( 'keywords' === $profile ) {
+			$def = array(
+				'model'        => $s['kw_model'] ? $s['kw_model'] : $s['model'],
+				'img_provider' => $s['kw_img_provider'],
+				'img_model'    => $s['kw_img_model'],
+				'featured'     => $s['kw_featured'],
+				'images'       => (int) $s['kw_images'],
+				'internal_max' => (int) $s['kw_internal'],
+				'ext_max'      => (int) $s['kw_ext_max'],
+				'target_words' => (int) $s['kw_target_words'],
+				'min_words'    => (int) $s['kw_min_words'],
+				'publish_mode' => $s['kw_publish_mode'],
+				'credits'      => (int) $s['kw_credits'],
+			);
+		} elseif ( 'manual' === $profile ) {
+			$def = array(
+				'model'        => $s['model'],
+				'img_provider' => '',
+				'img_model'    => '',
+				'featured'     => 'branded',
+				'images'       => 0,
+				'internal_max' => 3,
+				'ext_max'      => 2,
+				'target_words' => 800,
+				'min_words'    => 650,
+				'publish_mode' => 'draft',
+				'credits'      => 0,
+			);
+		} else {
+			$def = array(
+				'model'        => $s['auto_model'] ? $s['auto_model'] : $s['model'],
+				'img_provider' => $s['auto_img_provider'],
+				'img_model'    => $s['auto_img_model'],
+				'featured'     => $s['auto_featured'],
+				'images'       => (int) $s['auto_images'],
+				'internal_max' => (int) $s['auto_internal'],
+				'ext_max'      => empty( $s['ext_enabled'] ) ? 0 : (int) $s['ext_max'],
+				'target_words' => (int) $s['target_words'],
+				'min_words'    => (int) $s['min_words'],
+				'publish_mode' => $s['publish_mode'],
+				'credits'      => (int) $s['append_credits'],
+			);
+		}
+		$o = wp_parse_args( array_filter( $opts, function ( $v ) {
+			return null !== $v && '' !== $v;
+		} ), $def + array(
+			'language'   => '',
+			'category'   => 0,
+			'type'       => '',
+			'keyword'    => '',
+			'extra'      => '',
+			'no_sources' => false,
+		) );
+		$o['profile'] = $profile;
+		if ( ! $o['img_provider'] ) {
+			$o['img_model'] = ''; // A model only makes sense with the provider it was picked for.
+		}
+		return $o;
+	}
+
+	/** Write a manual article from a Generate payload. @return array|WP_Error */
+	public static function write_custom( array $payload ) {
+		$s = KAW_Settings::all();
+		if ( (float) $s['monthly_budget'] > 0 && KAW_Logger::month_cost() >= (float) $s['monthly_budget'] ) {
+			return new WP_Error( 'kaw_budget', 'Monthly budget reached.' );
+		}
+		$opts            = KAW_Generate::options( $payload );
+		KAW_Lang::$force = $opts['language'];
+		try {
+			$story = KAW_Generate::story( $payload );
+		} finally {
+			KAW_Lang::$force = '';
+		}
+		if ( is_wp_error( $story ) ) {
+			KAW_Logger::error( 'generate', $story->get_error_message(), array( 'keyword' => $payload['keyword'] ?? '' ) );
+			return $story;
+		}
+		return self::write_story( $story, $opts );
+	}
+
+	/**
+	 * @param array $opts See resolve(). Empty = automation settings.
+	 * @return array|WP_Error
+	 */
+	public static function write_story( array $story, array $opts = array() ) {
+		$o               = self::resolve( $opts );
+		KAW_Lang::$force = $o['language'];
+		try {
+			return self::write( $story, $o );
+		} finally {
+			KAW_Lang::$force = '';
+		}
+	}
+
+	private static function write( array $story, array $o ) {
+		$s                 = KAW_Settings::all();
+		$s['target_words'] = $o['target_words'];
+		$s['min_words']    = $o['min_words'];
+		$s['publish_mode'] = $o['publish_mode'];
+		$s['append_credits'] = $o['credits'];
+		$s['_auto'] = in_array( $o['profile'], array( 'feeds', 'keywords' ), true ) ? $o['profile'] : '';
+		if ( 'keywords' === $o['profile'] ) {
+			// "Schedule" publishing spreads posts over this automation's own hours.
+			$s['active_start']  = (int) $s['kw_start'];
+			$s['active_end']    = (int) $s['kw_end'];
+			$s['posts_per_day'] = (int) $s['kw_per_day'];
+		}
+		$categories        = get_categories( array( 'hide_empty' => false ) );
+		$cat_names         = wp_list_pluck( $categories, 'name' );
+		$fixed             = $o['category'] ? get_category( (int) $o['category'] ) : null;
+		$n_prompts         = (int) $o['images'] + ( in_array( $o['featured'], array( 'ai', 'ai_branded' ), true ) ? 1 : 0 );
+		if ( $n_prompts && function_exists( 'set_time_limit' ) ) {
+			@set_time_limit( 900 ); // Image providers can take a minute per image.
+		}
 
 		KAW_Jobs::step( 'Reading the source articles' );
 		// Give the AI the full source articles, not just the RSS one-liners.
 		foreach ( $story['items'] as $i => $it ) {
-			$it->fulltext = ( $i < 3 && ! KAW_Links::is_video( $it->url ) ) ? KAW_Extract::article_text( KAW_Links::clean_url( $it->url ) ) : '';
+			if ( empty( $it->fulltext ) ) {
+				$it->fulltext = ( $i < 3 && $it->url && ! KAW_Links::is_video( $it->url ) ) ? KAW_Extract::article_text( KAW_Links::clean_url( $it->url ) ) : '';
+			}
 		}
 
-		$links = KAW_Links::for_story( $story );
+		// Arabic sites: names the site already uses, so the article spells them the same way.
+		$glossary = KAW_Lang::is_ar() ? KAW_Site::glossary( $story ) : array();
+		$links    = KAW_Links::for_story( $story, $glossary, array(
+			'internal_max' => $o['internal_max'],
+			'ext_max'      => $o['ext_max'],
+			'keyword'      => $o['keyword'],
+		) );
+		$chat     = array(
+			'model'      => $o['model'],
+			'max_tokens' => min( 32000, max( (int) $s['max_tokens'], (int) $o['target_words'] * 8 ) ),
+		);
+		// Long articles: plan the sections and facts first, then write from the plan.
+		$outline = null;
+		$plan_ai = null;
+		if ( (int) $o['target_words'] >= 1100 && ! KAW_Prompts::outline_off() ) {
+			KAW_Jobs::step( 'Planning the article' );
+			$plan_ai = KAW_AI::chat_json( KAW_Prompt::outline_messages( $story, $s, $o ), array( 'model' => $o['model'], 'max_tokens' => 4000 ) );
+			if ( is_wp_error( $plan_ai ) ) {
+				KAW_Logger::error( 'outline', 'Outline step skipped: ' . $plan_ai->get_error_message() );
+			} else {
+				KAW_Logger::add_cost( $plan_ai['usage']['cost'] );
+				$outline = $plan_ai['data'];
+				if ( ! is_array( $outline ) || empty( $outline['sections'] ) ) {
+					$outline = null;
+					KAW_Logger::error( 'outline', 'Outline reply could not be read; writing without it.' );
+				}
+			}
+		}
+
 		KAW_Jobs::step( 'Writing the article with AI' );
-		$ai    = KAW_AI::chat( KAW_Prompt::messages( $story, $links, $cat_names, $s ) );
+		$ai = KAW_AI::chat_json( KAW_Prompt::messages( $story, $links, $cat_names, $s, $glossary, array(
+			'outline'        => $outline,
+			'type'           => $o['type'],
+			'keyword'        => $o['keyword'],
+			'extra'          => $o['extra'],
+			'no_sources'     => $o['no_sources'],
+			'image_prompts'  => $n_prompts,
+			'category_fixed' => $fixed ? $fixed->name : '',
+		) ), $chat );
 		if ( is_wp_error( $ai ) ) {
-			KAW_Logger::error( 'ai', $ai->get_error_message(), array( 'story' => $story['title'] ) );
+			KAW_Logger::error( 'ai', $ai->get_error_message(), array( 'story' => $story['title'], 'model' => $o['model'] ) );
 			return $ai;
 		}
 		KAW_Logger::add_cost( $ai['usage']['cost'] );
+		if ( $plan_ai && ! is_wp_error( $plan_ai ) ) {
+			// The planning call is part of this article's cost.
+			$ai['usage']['cost']              += $plan_ai['usage']['cost'];
+			$ai['usage']['prompt_tokens']     += $plan_ai['usage']['prompt_tokens'];
+			$ai['usage']['completion_tokens'] += $plan_ai['usage']['completion_tokens'];
+		}
 
-		$data = KAW_AI::parse_json( $ai['content'] );
-		if ( 'length' === ( $ai['finish'] ?? '' ) ) {
-			KAW_Logger::error( 'ai', 'AI reply was cut off by the Max output tokens limit; raise it in Settings.', array( 'story' => $story['title'] ) );
+		$data = $ai['data'];
+		if ( is_array( $data ) && ! empty( $data['content_html'] ) && is_string( $data['content_html'] ) ) {
+			$data = self::repair( $data, $story, $s, $ai, $chat );
 		}
 		if ( is_array( $data ) && ! empty( $data['content_html'] ) && is_string( $data['content_html'] ) ) {
-			$data = self::repair( $data, $story, $s, $ai );
+			$data = self::rewrite_copied( $data, $story, $s, $ai, $chat );
 		}
-		$check = self::validate( $data, $story, $s );
+		$check = is_array( $data ) ? self::validate( $data, $story, $s ) : new WP_Error( 'kaw_json', KAW_AI::unreadable_reason( $ai ) );
 		if ( is_wp_error( $check ) ) {
+			$check->add_data( array( 'cost' => $ai['usage']['cost'] ) );
 			KAW_Selector::mark( $story['all_ids'], 'failed', 0, mb_substr( $check->get_error_message(), 0, 190 ) );
 			KAW_Logger::error( 'write', $check->get_error_message(), array(
-				'story' => $story['title'],
-				'usage' => $ai['usage'],
-				'reply' => mb_substr( $ai['content'], 0, 3000 ),
+				'story'  => $story['title'],
+				'model'  => $ai['model'],
+				'finish' => $ai['finish'],
+				'usage'  => $ai['usage'],
+				'reply'  => mb_substr( $ai['content'], 0, 1500 ),
+				'ending' => mb_substr( $ai['content'], -800 ),
 			) );
 			return $check;
 		}
 
 		KAW_Jobs::step( 'Saving the post' );
-		$post_id = self::save_post( $data, $story, $s, $categories, $ai, $links );
+		$post_id = self::save_post( $data, $story, $s, $categories, $ai, $links, $fixed ? (int) $fixed->term_id : 0 );
 		if ( is_wp_error( $post_id ) ) {
 			KAW_Logger::error( 'save', $post_id->get_error_message(), array( 'story' => $story['title'] ) );
 			return $post_id;
 		}
+		if ( $o['type'] ) {
+			update_post_meta( $post_id, '_kaw_type', sanitize_key( $o['type'] ) );
+		}
+		update_post_meta( $post_id, '_kaw_profile', $o['profile'] );
 
-		if ( KAW_Settings::get( 'featured_image' ) ) {
-			KAW_Jobs::step( 'Creating the featured image' );
-			$att = KAW_Image::attach( $post_id, (string) ( $data['image_label'] ?? '' ), array_slice( array_filter( (array) ( $data['highlight'] ?? array() ), 'is_string' ), 0, 3 ) );
-			$kw  = strtolower( trim( (string) ( $data['focus_keyword'] ?? '' ) ) );
-			if ( ! is_wp_error( $att ) && '' !== $kw ) {
-				// Rank Math "keyword in image alt" test: make sure the alt text contains the focus keyword.
-				$title = get_the_title( $post_id );
-				$alt   = false !== strpos( ' ' . KAW_Text::normalize( $title ) . ' ', ' ' . KAW_Text::normalize( $kw ) . ' ' ) ? $title : ucwords( $kw ) . ': ' . $title;
-				update_post_meta( $att, '_wp_attachment_image_alt', $alt );
-			}
-			if ( is_wp_error( $att ) ) {
-				// A missing image never blocks the article.
-				KAW_Logger::error( 'image', 'Featured image failed: ' . $att->get_error_message(), array( 'post_id' => $post_id ) );
-			}
+		$prompts = self::image_prompts( $data, $story );
+		self::featured_image( $post_id, $data, $o, $prompts );
+		if ( (int) $o['images'] > 0 ) {
+			self::inline_images( $post_id, $o, array_slice( $prompts, 0, (int) $o['images'] ) );
 		}
 
 		KAW_Jobs::step( 'Checking Rank Math SEO' );
@@ -169,10 +360,203 @@ class KAW_Writer {
 			'post_id' => $post_id,
 			'sources' => $story['sources'],
 			'model'   => $ai['model'],
+			'type'    => $o['type'] ? $o['type'] : 'automation',
 			'usage'   => $ai['usage'],
 		) );
 
 		return array( 'post_id' => $post_id, 'status' => get_post_status( $post_id ), 'usage' => $ai['usage'] );
+	}
+
+	/** Image prompts from the AI reply; a generic one is made up when the reply has none. */
+	private static function image_prompts( array $data, array $story ) {
+		$out = array();
+		foreach ( (array) ( $data['image_prompts'] ?? array() ) as $p ) {
+			if ( is_array( $p ) && ! empty( $p['prompt'] ) && is_string( $p['prompt'] ) ) {
+				$out[] = array(
+					'prompt' => mb_substr( trim( $p['prompt'] ), 0, 900 ),
+					'query'  => mb_substr( trim( (string) ( $p['query'] ?? '' ) ), 0, 60 ),
+					'alt'    => mb_substr( trim( (string) ( $p['alt'] ?? '' ) ), 0, 150 ),
+				);
+			}
+		}
+		$generic = array(
+			array( 'Wide editorial photo of a packed football stadium under floodlights at night, pitch in the foreground, dramatic atmosphere, no text, no logos', 'football stadium night' ),
+			array( 'Close-up editorial photo of a football on the grass of a stadium pitch, shallow depth of field, no text, no logos', 'football pitch ball' ),
+			array( 'Editorial photo of football fans cheering in the stands, scarves raised, blurred faces, no text, no logos', 'football fans stadium' ),
+		);
+		while ( count( $out ) < 7 ) {
+			$g     = $generic[ count( $out ) % 3 ];
+			$out[] = array( 'prompt' => $g[0], 'query' => $g[1], 'alt' => '' );
+		}
+		return $out;
+	}
+
+	/**
+	 * Featured image by mode: branded (server-made), ai (provider image), ai_branded
+	 * (provider image behind the branded headline) or none. A provider failure
+	 * falls back to the branded image (Settings → "When every provider fails").
+	 */
+	private static function featured_image( $post_id, array $data, array $o, array &$prompts ) {
+		$mode = $o['featured'];
+		if ( 'none' === $mode ) {
+			return;
+		}
+		$label = (string) ( $data['image_label'] ?? '' );
+		$hl    = array_slice( array_filter( (array) ( $data['highlight'] ?? array() ), 'is_string' ), 0, 3 );
+		$att   = null;
+
+		if ( 'ai' === $mode || 'ai_branded' === $mode ) {
+			KAW_Jobs::step( 'Creating the featured image (' . ( $o['img_provider'] ? KAW_Images::label( $o['img_provider'] ) : 'image providers' ) . ')' );
+			$p   = array_shift( $prompts );
+			$img = KAW_Images::get( array( 'prompt' => $p['prompt'], 'query' => $p['query'], 'model' => $o['img_model'] ), $o['img_provider'] );
+			if ( is_wp_error( $img ) ) {
+				KAW_Logger::error( 'image', 'Featured image: ' . $img->get_error_message(), array( 'post_id' => $post_id ) );
+				if ( 'ai' === $mode && 'none' === KAW_Settings::get( 'img_final' ) ) {
+					return;
+				}
+				$mode = 'branded';
+			} elseif ( 'ai' === $mode ) {
+				$att = KAW_Images::save( $img, $post_id, $p['alt'] ? $p['alt'] : get_the_title( $post_id ), get_post_field( 'post_name', $post_id ) );
+				if ( ! is_wp_error( $att ) ) {
+					set_post_thumbnail( $post_id, $att );
+				}
+			} else {
+				$bg  = KAW_Images::temp_file( $img );
+				$att = KAW_Image::attach( $post_id, $label, $hl, $bg );
+				if ( $bg ) {
+					wp_delete_file( $bg );
+				}
+			}
+		}
+		if ( 'branded' === $mode ) {
+			KAW_Jobs::step( 'Creating the featured image' );
+			$att = KAW_Image::attach( $post_id, $label, $hl );
+		}
+
+		if ( is_wp_error( $att ) ) {
+			// A missing image never blocks the article.
+			KAW_Logger::error( 'image', 'Featured image failed: ' . $att->get_error_message(), array( 'post_id' => $post_id ) );
+			return;
+		}
+		$kw = strtolower( trim( (string) ( $data['focus_keyword'] ?? '' ) ) );
+		if ( $att && '' !== $kw ) {
+			// Rank Math "keyword in image alt" test: make sure the alt text contains the focus keyword.
+			$cur = (string) get_post_meta( $att, '_wp_attachment_image_alt', true );
+			$cur = $cur ? $cur : get_the_title( $post_id );
+			$alt = false !== strpos( ' ' . KAW_Text::normalize( $cur ) . ' ', ' ' . KAW_Text::normalize( $kw ) . ' ' ) ? $cur : $kw . ': ' . $cur;
+			update_post_meta( $att, '_wp_attachment_image_alt', sanitize_text_field( $alt ) );
+		}
+	}
+
+	/** Images inside the article, one after the first paragraph under each subheading. */
+	private static function inline_images( $post_id, array $o, array $prompts ) {
+		$figures = array();
+		foreach ( $prompts as $i => $p ) {
+			KAW_Jobs::step( sprintf( 'Creating image %d of %d', $i + 1, count( $prompts ) ) );
+			$img = KAW_Images::get( array( 'prompt' => $p['prompt'], 'query' => $p['query'], 'model' => $o['img_model'] ), $o['img_provider'] );
+			if ( is_wp_error( $img ) ) {
+				KAW_Logger::error( 'image', sprintf( 'Article image %d: %s', $i + 1, $img->get_error_message() ), array( 'post_id' => $post_id ) );
+				break; // Every provider just failed; the next image would too.
+			}
+			$alt = $p['alt'] ? $p['alt'] : get_the_title( $post_id );
+			$att = KAW_Images::save( $img, $post_id, $alt, get_post_field( 'post_name', $post_id ) . '-' . ( $i + 1 ) );
+			if ( is_wp_error( $att ) ) {
+				KAW_Logger::error( 'image', 'Could not save article image: ' . $att->get_error_message(), array( 'post_id' => $post_id ) );
+				continue;
+			}
+			$src = wp_get_attachment_image_src( $att, 'large' );
+			if ( ! $src ) {
+				continue;
+			}
+			$cap       = ! empty( $img['credit'] ) ? '<figcaption>' . esc_html( $img['credit'] ) . '</figcaption>' : '';
+			$figures[] = '<figure class="wp-block-image size-large kaw-figure"><img src="' . esc_url( $src[0] ) . '" alt="' . esc_attr( $alt ) . '" width="' . (int) $src[1] . '" height="' . (int) $src[2] . '" class="wp-image-' . (int) $att . '" loading="lazy" decoding="async">' . $cap . '</figure>';
+		}
+		if ( ! $figures ) {
+			return;
+		}
+		$html = self::place_figures( (string) get_post_field( 'post_content', $post_id ), $figures );
+		wp_update_post( wp_slash( array( 'ID' => $post_id, 'post_content' => $html ) ) );
+	}
+
+	/** Put each figure after the first paragraph that follows a subheading; extras go at the end. */
+	public static function place_figures( $html, array $figures ) {
+		$offset = 0;
+		$left   = array();
+		foreach ( $figures as $fig ) {
+			$h = stripos( $html, '</h2>', $offset );
+			$p = false !== $h ? stripos( $html, '</p>', $h ) : false;
+			if ( false === $p ) {
+				$left[] = $fig;
+				continue;
+			}
+			$at     = $p + 4;
+			$html   = substr( $html, 0, $at ) . "\n" . $fig . substr( $html, $at );
+			$offset = $at + strlen( $fig );
+		}
+		if ( $left ) {
+			// Not enough subheadings: spread the rest after the 2nd, 4th… paragraph.
+			$pos = 0;
+			foreach ( $left as $fig ) {
+				for ( $k = 0; $k < 2 && false !== $pos; $k++ ) {
+					$pos = stripos( $html, '</p>', $pos ? $pos + 4 : 0 );
+				}
+				if ( false === $pos ) {
+					$html .= "\n" . $fig;
+					continue;
+				}
+				$html = substr( $html, 0, $pos + 4 ) . "\n" . $fig . substr( $html, $pos + 4 );
+				$pos += 4 + strlen( $fig );
+			}
+		}
+		return $html;
+	}
+
+	/** Source text the anti-copying check compares against (your own notes are left out). */
+	private static function source_text( array $story ) {
+		$text = '';
+		foreach ( $story['items'] as $it ) {
+			if ( 'notes' === ( $it->feed_id ?? '' ) ) {
+				continue; // Your own notes may be reused word for word.
+			}
+			$text .= ' ' . $it->title . '. ' . $it->summary . ' ' . ( $it->fulltext ?? '' );
+		}
+		return $text;
+	}
+
+	/**
+	 * When the article copies too much from the sources, one extra AI call rewrites
+	 * the copied paragraphs instead of throwing the paid article away.
+	 */
+	private static function rewrite_copied( array $data, array $story, array $s, array &$ai, array $chat ) {
+		$src     = self::source_text( $story );
+		$overlap = KAW_Text::overlap_ratio( $data['content_html'], $src );
+		if ( $overlap <= self::MAX_OVERLAP ) {
+			return $data;
+		}
+		$copied = array_slice( KAW_Text::copied_paragraphs( $data['content_html'], $src ), 0, 12 );
+		if ( ! $copied ) {
+			return $data;
+		}
+		KAW_Jobs::step( 'Rewriting copied paragraphs' );
+		$res = KAW_AI::chat( KAW_Prompt::rewrite_messages( $data, $copied, $s ), $chat );
+		if ( is_wp_error( $res ) ) {
+			KAW_Logger::error( 'rewrite', $res->get_error_message() );
+			return $data;
+		}
+		KAW_Logger::add_cost( $res['usage']['cost'] );
+		$ai['usage']['cost']              += $res['usage']['cost'];
+		$ai['usage']['prompt_tokens']     += $res['usage']['prompt_tokens'];
+		$ai['usage']['completion_tokens'] += $res['usage']['completion_tokens'];
+
+		$fix   = KAW_AI::parse_json( $res['content'] );
+		$after = ( is_array( $fix ) && ! empty( $fix['content_html'] ) && is_string( $fix['content_html'] ) ) ? KAW_Text::overlap_ratio( $fix['content_html'], $src ) : 1;
+		$words = is_array( $fix ) && ! empty( $fix['content_html'] ) ? KAW_Text::word_count( $fix['content_html'] ) : 0;
+		// Keep the rewrite only if it copies less and did not lose much length.
+		if ( $after < $overlap && $words >= 0.85 * KAW_Text::word_count( $data['content_html'] ) ) {
+			$data['content_html'] = $fix['content_html'];
+		}
+		KAW_Logger::info( 'rewrite', sprintf( 'Copied text %d%% → %d%% after rewriting %d paragraphs.', round( $overlap * 100 ), round( min( $after, $overlap ) * 100 ), count( $copied ) ), array( 'cost' => $res['usage']['cost'] ) );
+		return $data;
 	}
 
 	private static function validate( $data, array $story, array $s ) {
@@ -189,18 +573,14 @@ class KAW_Writer {
 		if ( $words < (int) floor( (int) $s['min_words'] * 0.9 ) ) {
 			return new WP_Error( 'kaw_short', "Article too short ({$words} words)." );
 		}
-		$source_text = '';
-		foreach ( $story['items'] as $it ) {
-			$source_text .= ' ' . $it->title . '. ' . $it->summary . ' ' . ( $it->fulltext ?? '' );
-		}
-		$overlap = KAW_Text::overlap_ratio( $data['content_html'], $source_text );
+		$overlap = KAW_Text::overlap_ratio( $data['content_html'], self::source_text( $story ) );
 		if ( $overlap > self::MAX_OVERLAP ) {
 			return new WP_Error( 'kaw_overlap', sprintf( 'Too much text copied from sources (%d%%).', round( $overlap * 100 ) ) );
 		}
 		return true;
 	}
 
-	private static function save_post( array $d, array $story, array $s, array $categories, array $ai, array $links ) {
+	private static function save_post( array $d, array $story, array $s, array $categories, array $ai, array $links, $force_cat = 0 ) {
 		$content  = wp_kses( $d['content_html'], self::allowed_tags() );
 		$enforced = KAW_Links::enforce( $content, $links );
 		$content  = $enforced['html'];
@@ -213,17 +593,19 @@ class KAW_Writer {
 			$links = array();
 			$seen  = array();
 			foreach ( $story['items'] as $it ) {
-				if ( isset( $seen[ $it->source ] ) ) {
+				if ( isset( $seen[ $it->source ] ) || empty( $it->url ) ) {
 					continue;
 				}
 				$seen[ $it->source ] = true;
 				$links[]             = '<a href="' . esc_url( $it->url ) . '" target="_blank" rel="nofollow noopener">' . esc_html( $it->source ) . '</a>';
 			}
-			$content .= "\n<p class=\"kaw-sources\"><em>Sources: " . implode( ', ', $links ) . '</em></p>';
+			if ( $links ) {
+				$content .= "\n<p class=\"kaw-sources\"><em>Sources: " . implode( ', ', $links ) . '</em></p>';
+			}
 		}
 
-		$category = (int) $s['default_category'];
-		if ( ! empty( $d['category'] ) ) {
+		$category = $force_cat ? (int) $force_cat : (int) $s['default_category'];
+		if ( ! $force_cat && ! empty( $d['category'] ) ) {
 			foreach ( $categories as $c ) {
 				if ( 0 === strcasecmp( trim( $d['category'] ), $c->name ) ) {
 					$category = (int) $c->term_id;
@@ -288,6 +670,9 @@ class KAW_Writer {
 			'p'          => array(),
 			'h2'         => array(),
 			'h3'         => array(),
+			'ul'         => array(),
+			'ol'         => array(),
+			'li'         => array(),
 			'strong'     => array(),
 			'em'         => array(),
 			'blockquote' => array(),
@@ -308,13 +693,13 @@ class KAW_Writer {
 	}
 
 	/** One extra AI call to fix length / power word; keeps the original when the fix is worse. */
-	private static function repair( array $data, array $story, array $s, array &$ai ) {
+	private static function repair( array $data, array $story, array $s, array &$ai, array $chat = array() ) {
 		$needs = self::repair_needs( $data );
 		if ( ! $needs ) {
 			return $data;
 		}
 		KAW_Jobs::step( 'Improving length and SEO title' );
-		$res = KAW_AI::chat( KAW_Prompt::repair_messages( $story, $data, $needs, $s ) );
+		$res = KAW_AI::chat( KAW_Prompt::repair_messages( $story, $data, $needs, $s ), $chat );
 		if ( is_wp_error( $res ) ) {
 			KAW_Logger::error( 'repair', $res->get_error_message() );
 			return $data;
@@ -398,6 +783,10 @@ class KAW_Writer {
 	/** Next publish time for schedule mode, spaced across active hours. */
 	private static function next_slot( array $s ) {
 		global $wpdb;
+		// Weekly plan from the Schedule screen; without one, posts are spaced across the active hours.
+		if ( ! empty( $s['_auto'] ) && KAW_Schedule::has_plan( KAW_Schedule::plan( $s['_auto'], true ) ) ) {
+			return KAW_Schedule::next_slot( KAW_Schedule::plan( $s['_auto'] ) );
+		}
 		$gap  = (int) ( max( 1, (int) $s['active_end'] - (int) $s['active_start'] ) * HOUR_IN_SECONDS / max( 1, (int) $s['posts_per_day'] ) );
 		$last = $wpdb->get_var(
 			"SELECT MAX(p.post_date_gmt) FROM {$wpdb->posts} p JOIN {$wpdb->postmeta} m ON m.post_id = p.ID AND m.meta_key = '_kaw_generated' WHERE p.post_status IN ('publish','future')"

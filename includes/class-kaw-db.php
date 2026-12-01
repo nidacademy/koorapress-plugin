@@ -6,7 +6,7 @@ defined( 'ABSPATH' ) || exit;
  */
 class KAW_DB {
 
-	const VERSION = '2';
+	const VERSION = '4';
 
 	public static function items() {
 		global $wpdb;
@@ -69,9 +69,12 @@ class KAW_DB {
 			step varchar(190) NOT NULL DEFAULT '',
 			message text NULL,
 			cost decimal(10,6) NOT NULL DEFAULT 0,
+			payload longtext NULL,
 			PRIMARY KEY  (id),
 			KEY status (status)
 		) {$charset};" );
+
+		dbDelta( KAW_Keywords::schema( $charset ) );
 
 		update_option( 'kaw_db_version', self::VERSION, false );
 	}
@@ -86,7 +89,15 @@ class KAW_DB {
 	 */
 	public static function reset( $keep_key = true, $trash_drafts = false ) {
 		global $wpdb;
-		$key = $keep_key ? (string) KAW_Settings::get( 'api_key' ) : '';
+		$key  = $keep_key ? (string) KAW_Settings::get( 'api_key' ) : '';
+		$imgs = array();
+		if ( $keep_key ) {
+			foreach ( (array) KAW_Settings::get( 'img_providers' ) as $pid => $p ) {
+				if ( ! empty( $p['key'] ) || ! empty( $p['account'] ) ) {
+					$imgs[ $pid ] = array( 'key' => (string) ( $p['key'] ?? '' ), 'account' => (string) ( $p['account'] ?? '' ) );
+				}
+			}
+		}
 
 		KAW_Scheduler::unschedule();
 
@@ -95,6 +106,7 @@ class KAW_DB {
 		$wpdb->query( 'TRUNCATE TABLE ' . self::items() );
 		$wpdb->query( 'TRUNCATE TABLE ' . self::logs() );
 		$wpdb->query( 'TRUNCATE TABLE ' . KAW_Jobs::table() );
+		$wpdb->query( 'TRUNCATE TABLE ' . KAW_Keywords::table() );
 		wp_clear_scheduled_hook( KAW_Jobs::HOOK );
 
 		$trashed = 0;
@@ -120,14 +132,19 @@ class KAW_DB {
 		self::install();
 		KAW_Feeds::seed_defaults();
 		KAW_Settings::seed_defaults();
-		if ( '' !== $key ) {
-			$s            = KAW_Settings::all();
+		if ( '' !== $key || $imgs ) {
+			// Written straight to the option: the defaults just seeded are already clean.
+			$s            = (array) get_option( KAW_Settings::OPTION, array() );
 			$s['api_key'] = $key;
+			foreach ( $imgs as $pid => $p ) {
+				$s['img_providers'][ $pid ] = array_merge( (array) ( $s['img_providers'][ $pid ] ?? array( 'enabled' => 0 ) ), $p );
+			}
+			remove_all_filters( 'sanitize_option_' . KAW_Settings::OPTION );
 			update_option( KAW_Settings::OPTION, $s, false );
 		}
 		KAW_Scheduler::schedule();
 
-		$summary = array( 'items' => $items, 'logs' => $logs, 'trashed' => $trashed, 'kept_key' => '' !== $key );
+		$summary = array( 'items' => $items, 'logs' => $logs, 'trashed' => $trashed, 'kept_key' => '' !== $key || (bool) $imgs );
 		KAW_Logger::info( 'reset', 'Plugin reset to defaults.', $summary );
 		return $summary;
 	}

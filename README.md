@@ -130,9 +130,13 @@ The plugin sends the selected news reports and your prompt settings to OpenRoute
   <a href="https://twitter.com/NidacademyAr"><img src="https://img.shields.io/badge/X-Follow-000000?style=for-the-badge&logo=x&logoColor=white" alt="X"></a>
 </p>
 
+## 🙏 Credits
+
+The writing method in the default prompts (claim fidelity, purpose-first sections, avoid lists, article templates, outline first) is adapted from [claude-blog](https://github.com/AgriciDaniel/claude-blog) by Daniel Agrici (MIT) and the [FLOW prompt library](https://github.com/AgriciDaniel/flow) (CC BY 4.0), rewritten for football news in English and Arabic.
+
 ## 📄 License
 
-GPL-2.0-or-later. Free to use, change and share. See [LICENSE](LICENSE). Barlow fonts: SIL Open Font License (see `assets/fonts/OFL.txt`).
+GPL-2.0-or-later. Free to use, change and share. See [LICENSE](LICENSE). Barlow and IBM Plex Sans Arabic fonts: SIL Open Font License (see `assets/fonts/OFL.txt` and `assets/fonts/OFL-IBMPlexSansArabic.txt`).
 
 ---
 

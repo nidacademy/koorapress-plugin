@@ -22,29 +22,47 @@ class KAW_Image {
 		'world cup'        => array( 245, 190, 40 ),
 		'transfer'         => array( 34, 197, 94 ),
 		'injur'            => array( 242, 85, 85 ),
+		// Arabic labels.
+		'أبطال أوروبا'     => array( 47, 128, 255 ),
+		'الأوروبي'         => array( 255, 138, 0 ),
+		'الإنجليزي'        => array( 167, 112, 255 ),
+		'الإسباني'         => array( 255, 107, 53 ),
+		'الإيطالي'         => array( 0, 186, 173 ),
+		'الألماني'         => array( 230, 57, 70 ),
+		'الفرنسي'          => array( 218, 241, 58 ),
+		'السعودي'          => array( 0, 166, 81 ),
+		'روشن'             => array( 0, 166, 81 ),
+		'كأس العالم'       => array( 245, 190, 40 ),
+		'انتقال'           => array( 34, 197, 94 ),
+		'إصاب'             => array( 242, 85, 85 ),
 	);
+
+	/** Right-to-left layout and Arabic fonts for the image being drawn. */
+	private static $rtl = false;
 
 	/**
 	 * Create the image for a post, add it to the Media Library and set it as featured image.
 	 *
 	 * @return int|WP_Error Attachment ID.
 	 */
-	public static function attach( $post_id, $label = '', array $highlights = array() ) {
+	public static function attach( $post_id, $label = '', array $highlights = array(), $bg = '' ) {
 		if ( ! function_exists( 'imagettftext' ) ) {
 			return new WP_Error( 'kaw_gd', 'The server\'s GD library has no FreeType support.' );
 		}
 		$post  = get_post( $post_id );
-		$label = strtoupper( trim( $label ) ? trim( $label ) : 'Football News' );
+		$rtl   = KAW_Lang::is_ar() || KAW_Lang::has_arabic( $post->post_title );
+		$label = trim( $label ) ? trim( $label ) : ( $rtl ? 'أخبار كرة القدم' : 'Football News' );
 
 		$img = self::render( array(
-			'bg'         => self::pick_background( $post_id ),
+			'bg'         => ( $bg && file_exists( $bg ) ) ? $bg : self::pick_background( $post_id ),
 			'title'      => $post->post_title,
-			'label'      => $label,
+			'label'      => $rtl ? $label : strtoupper( $label ),
 			'accent'     => self::accent_for( $label . ' ' . $post->post_title ),
 			'highlights' => $highlights,
-			'meta'       => strtoupper( wp_date( 'j M Y' ) ),
+			'meta'       => $rtl ? wp_date( 'j F Y' ) : strtoupper( wp_date( 'j M Y' ) ),
 			'icon'       => self::site_icon_path(),
 			'site_name'  => get_bloginfo( 'name' ),
+			'rtl'        => $rtl,
 		) );
 		if ( is_wp_error( $img ) ) {
 			return $img;
@@ -120,10 +138,24 @@ class KAW_Image {
 	 * @return resource|GdImage|WP_Error
 	 */
 	public static function render( array $a ) {
-		$fonts = KAW_DIR . 'assets/fonts/';
-		$f_head = $fonts . 'BarlowCondensed-ExtraBold.ttf';
-		$f_bold = $fonts . 'Barlow-Bold.ttf';
-		$f_semi = $fonts . 'Barlow-SemiBold.ttf';
+		$fonts     = KAW_DIR . 'assets/fonts/';
+		self::$rtl = ! empty( $a['rtl'] );
+		$rtl       = self::$rtl;
+		if ( $rtl ) {
+			// IBM Plex Sans Arabic: Arabic + Latin, and every Arabic presentation form GD needs
+			// (see KAW_Lang::shape()). Many Arabic fonts leave some of them out.
+			$f_head = $fonts . 'IBMPlexSansArabic-Bold.ttf';
+			$f_bold = $fonts . 'IBMPlexSansArabic-SemiBold.ttf';
+			$f_semi = $fonts . 'IBMPlexSansArabic-Medium.ttf';
+		} else {
+			$f_head = $fonts . 'BarlowCondensed-ExtraBold.ttf';
+			$f_bold = $fonts . 'Barlow-Bold.ttf';
+			$f_semi = $fonts . 'Barlow-SemiBold.ttf';
+		}
+		// Mirror an x position for right-to-left layouts: $mx( left edge, width ) => drawn left edge.
+		$mx = function ( $x, $w = 0 ) use ( $rtl ) {
+			return $rtl ? self::W - $x - $w : $x;
+		};
 
 		$im = imagecreatetruecolor( self::W, self::H );
 		imagealphablending( $im, true );
@@ -135,9 +167,9 @@ class KAW_Image {
 			imagedestroy( $bg );
 		}
 
-		// Darken: strong on the left behind the headline, fading out to the right; plus a bottom band for the footer.
+		// Darken: strong behind the headline (left, or right for Arabic), fading out; plus a bottom band for the footer.
 		for ( $x = 0; $x < self::W; $x++ ) {
-			$t     = min( 1, $x / ( self::W * 0.82 ) );
+			$t     = min( 1, ( $rtl ? self::W - 1 - $x : $x ) / ( self::W * 0.82 ) );
 			$alpha = (int) round( 18 + 92 * pow( $t, 1.6 ) ); // 18 = nearly opaque, 127 = transparent.
 			imageline( $im, $x, 0, $x, self::H, imagecolorallocatealpha( $im, 8, 10, 14, $alpha ) );
 		}
@@ -153,20 +185,24 @@ class KAW_Image {
 		$ink    = imagecolorallocate( $im, 12, 14, 18 );
 
 		// Accent bar.
-		imagefilledrectangle( $im, 0, 0, 11, self::H, $accent );
+		imagefilledrectangle( $im, $mx( 0, 12 ), 0, $mx( 0, 12 ) + 11, self::H, $accent );
 
 		// Label pill + date.
 		$px    = 70;
 		$py    = 64;
 		$lsize = 17;
 		$lw    = self::text_w( $lsize, $f_bold, $a['label'] );
-		self::rounded_rect( $im, $px, $py, $px + $lw + 40, $py + 46, 23, $accent );
+		$pill  = $mx( $px, $lw + 40 );
+		self::rounded_rect( $im, $pill, $py, $pill + $lw + 40, $py + 46, 23, $accent );
 		$text_on_accent = ( 0.299 * $r + 0.587 * $g + 0.114 * $b ) > 150 ? $ink : $white;
-		imagettftext( $im, $lsize, 0, $px + 20, $py + 31, $text_on_accent, $f_bold, $a['label'] );
-		imagettftext( $im, 16, 0, $px + $lw + 62, $py + 30, $muted, $f_semi, $a['meta'] );
+		// Arabic glyphs sit higher in the em box than Barlow's, so nudge the baseline down a little.
+		$nudge = $rtl ? 3 : 0;
+		imagettftext( $im, $lsize, 0, $pill + 20, $py + 31 + $nudge, $text_on_accent, $f_bold, self::vis( $a['label'] ) );
+		$mw = self::text_w( 16, $f_semi, $a['meta'] );
+		imagettftext( $im, 16, 0, $mx( $px + $lw + 62, $mw ), $py + 30 + $nudge, $muted, $f_semi, self::vis( $a['meta'] ) );
 
-		// Headline: uppercase, condensed, shrinks to fit 4 lines in the left 72%.
-		$title = function_exists( 'mb_strtoupper' ) ? mb_strtoupper( $a['title'] ) : strtoupper( $a['title'] );
+		// Headline: shrinks to fit 4 lines in 72% of the width. Latin is uppercased; Arabic has no case.
+		$title = $rtl ? $a['title'] : ( function_exists( 'mb_strtoupper' ) ? mb_strtoupper( $a['title'] ) : strtoupper( $a['title'] ) );
 		$maxw  = 860;
 		for ( $size = 64; $size >= 40; $size -= 2 ) {
 			$lines = self::wrap( $title, $f_head, $size, $maxw );
@@ -183,16 +219,18 @@ class KAW_Image {
 				}
 			}
 		}
-		$line_h = (int) round( $size * 1.42 );
+		$line_h = (int) round( $size * ( $rtl ? 1.5 : 1.42 ) );
 		$block  = count( $lines ) * $line_h;
 		$y      = (int) max( 175 + $size, ( self::H - $block ) / 2 + $size * 0.9 );
 		$space  = self::text_w( $size, $f_head, ' ' );
 		foreach ( $lines as $line ) {
+			// Words are laid out in reading order: left to right, or right to left for Arabic.
 			$x = $px;
 			foreach ( explode( ' ', $line ) as $word ) {
 				$col = isset( $hl[ self::clean_word( $word ) ] ) ? $accent : $white;
-				imagettftext( $im, $size, 0, $x, $y, $col, $f_head, $word );
-				$x += self::text_w( $size, $f_head, $word ) + $space;
+				$ww  = self::text_w( $size, $f_head, $word );
+				imagettftext( $im, $size, 0, $mx( $x, $ww ), $y, $col, $f_head, $rtl ? KAW_Lang::visual_word( $word ) : $word );
+				$x += $ww + $space;
 			}
 			$y += $line_h;
 		}
@@ -202,14 +240,24 @@ class KAW_Image {
 		if ( $a['icon'] ) {
 			$icon = self::load( $a['icon'] );
 			if ( $icon ) {
-				imagecopyresampled( $im, $icon, $fx, self::H - 102, 0, 0, 52, 52, imagesx( $icon ), imagesy( $icon ) );
+				imagecopyresampled( $im, $icon, $mx( $fx, 52 ), self::H - 102, 0, 0, 52, 52, imagesx( $icon ), imagesy( $icon ) );
 				imagedestroy( $icon );
 				$fx += 68;
 			}
 		}
-		imagettftext( $im, 20, 0, $fx, self::H - 66, $white, $f_bold, $a['site_name'] );
+		$sw = self::text_w( 20, $f_bold, $a['site_name'] );
+		imagettftext( $im, 20, 0, $mx( $fx, $sw ), self::H - 66 + $nudge, $white, $f_bold, self::vis( $a['site_name'] ) );
 
+		self::$rtl = false;
 		return $im;
+	}
+
+	/** A short line (label, date, site name) in drawing order: Arabic words shaped and placed right to left. */
+	private static function vis( $text ) {
+		if ( ! self::$rtl || ! KAW_Lang::has_arabic( $text ) ) {
+			return $text;
+		}
+		return implode( ' ', array_reverse( array_map( array( 'KAW_Lang', 'visual_word' ), explode( ' ', trim( preg_replace( '/\s+/u', ' ', $text ) ) ) ) ) );
 	}
 
 	private static function clean_word( $w ) {
@@ -236,6 +284,10 @@ class KAW_Image {
 	}
 
 	private static function text_w( $size, $font, $text ) {
+		// Arabic is measured in its joined letter forms, which is how it is drawn.
+		if ( self::$rtl && KAW_Lang::has_arabic( $text ) ) {
+			$text = KAW_Lang::shape( $text );
+		}
 		$b = imagettfbbox( $size, 0, $font, $text );
 		return abs( $b[2] - $b[0] );
 	}

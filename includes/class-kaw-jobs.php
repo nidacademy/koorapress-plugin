@@ -10,7 +10,7 @@ class KAW_Jobs {
 
 	const HOOK      = 'kaw_run_jobs';
 	const LOCK      = 'kaw_job_lock';
-	const STALE_MIN = 12;  // A running job older than this is treated as dead.
+	const STALE_MIN = 20;  // A running job older than this is treated as dead (image providers can be slow).
 	const BUDGET_S  = 240; // Max seconds one worker run spends before handing over.
 
 	/** Job id being processed in this request (for step updates). */
@@ -43,6 +43,32 @@ class KAW_Jobs {
 		$id = (int) $wpdb->insert_id;
 		// Take the items out of the story queue so the same story isn't queued twice.
 		KAW_Selector::mark( $item_ids, 'queued', 0, 'job ' . $id );
+		if ( $kick ) {
+			self::kick();
+		}
+		return $id;
+	}
+
+	/**
+	 * Queue a manual article from the Generate screen (no feed items needed).
+	 *
+	 * @return int|WP_Error Job id.
+	 */
+	public static function enqueue_custom( array $payload, $title, $kick = true, $source = 'custom' ) {
+		global $wpdb;
+		$ok = $wpdb->insert( self::table(), array(
+			'created_at' => current_time( 'mysql', true ),
+			'status'     => 'queued',
+			'source'     => $source,
+			'title'      => mb_substr( (string) $title, 0, 500 ),
+			'item_ids'   => '',
+			'step'       => 'Waiting to start',
+			'payload'    => wp_json_encode( $payload, JSON_UNESCAPED_UNICODE ),
+		) );
+		if ( ! $ok ) {
+			return new WP_Error( 'kaw_job', 'Could not queue the article: ' . $wpdb->last_error );
+		}
+		$id = (int) $wpdb->insert_id;
 		if ( $kick ) {
 			self::kick();
 		}
@@ -108,22 +134,29 @@ class KAW_Jobs {
 		$wpdb->update( self::table(), array( 'status' => 'running', 'started_at' => current_time( 'mysql', true ), 'step' => 'Starting' ), array( 'id' => $job->id ) );
 		self::$current = (int) $job->id;
 
-		$ids   = array_map( 'intval', explode( ',', $job->item_ids ) );
-		$story = KAW_Selector::story_from_ids( $ids );
-		if ( ! $story ) {
-			self::finish( $job->id, 'failed', 'The story is no longer available.' );
-			return;
-		}
-
+		$ids = self::ids( $job->item_ids );
 		try {
-			$r = KAW_Writer::write_story( $story );
+			if ( in_array( $job->source, array( 'custom', 'keyword' ), true ) ) {
+				$payload = json_decode( (string) $job->payload, true );
+				$r       = is_array( $payload ) ? KAW_Writer::write_custom( $payload ) : new WP_Error( 'kaw_job', 'The job settings could not be read.' );
+			} else {
+				$story = KAW_Selector::story_from_ids( $ids );
+				if ( ! $story ) {
+					self::finish( $job->id, 'failed', 'The story is no longer available.' );
+					self::$current = 0;
+					return;
+				}
+				$r = KAW_Writer::write_story( $story );
+			}
 		} catch ( \Throwable $e ) {
 			$r = new WP_Error( 'kaw_job', 'Unexpected error: ' . $e->getMessage() );
 		}
 
 		if ( is_wp_error( $r ) ) {
 			self::release_items( $ids );
-			self::finish( $job->id, 'failed', $r->get_error_message() );
+			// A failed article may still have cost money: show it.
+			$info = $r->get_error_data();
+			self::finish( $job->id, 'failed', $r->get_error_message(), 0, is_array( $info ) ? (float) ( $info['cost'] ?? 0 ) : 0.0 );
 		} else {
 			self::finish( $job->id, 'done', '', (int) $r['post_id'], (float) ( $r['usage']['cost'] ?? 0 ) );
 		}
@@ -132,6 +165,7 @@ class KAW_Jobs {
 
 	private static function finish( $id, $status, $message = '', $post_id = 0, $cost = 0.0 ) {
 		global $wpdb;
+		self::keyword_done( $id, $status, $post_id, $message );
 		$wpdb->update( self::table(), array(
 			'status'      => $status,
 			'finished_at' => current_time( 'mysql', true ),
@@ -150,10 +184,23 @@ class KAW_Jobs {
 		}
 	}
 
+	/** Keep the bulk keyword list in step with its job. */
+	private static function keyword_done( $id, $status, $post_id, $message ) {
+		global $wpdb;
+		$payload = json_decode( (string) $wpdb->get_var( $wpdb->prepare( 'SELECT payload FROM ' . self::table() . ' WHERE id = %d', $id ) ), true );
+		if ( ! empty( $payload['kw_id'] ) ) {
+			KAW_Keywords::finished( (int) $payload['kw_id'], $status, $post_id, $message );
+		}
+	}
+
+	private static function ids( $csv ) {
+		return array_values( array_filter( array_map( 'intval', explode( ',', (string) $csv ) ) ) );
+	}
+
 	/** Put items still reserved by a job back into the story queue. */
 	private static function release_items( array $ids ) {
 		global $wpdb;
-		$ids = array_map( 'intval', $ids );
+		$ids = array_values( array_filter( array_map( 'intval', $ids ) ) );
 		if ( $ids ) {
 			$wpdb->query( 'UPDATE ' . KAW_DB::items() . " SET status = 'new', note = '' WHERE status = 'queued' AND id IN (" . implode( ',', $ids ) . ')' );
 		}
@@ -181,6 +228,33 @@ class KAW_Jobs {
 		return true;
 	}
 
+	/**
+	 * Remove a job from the Generation list. Only the list entry is deleted:
+	 * a written post stays. A queued job is cancelled first; a running one can't be removed.
+	 */
+	public static function delete( $id ) {
+		global $wpdb;
+		$job = self::get( $id );
+		if ( ! $job ) {
+			return new WP_Error( 'kaw_job', 'This job no longer exists.' );
+		}
+		if ( 'running' === $job->status ) {
+			return new WP_Error( 'kaw_job', 'This article is being written right now; wait until it finishes.' );
+		}
+		if ( 'queued' === $job->status ) {
+			self::release_items( self::ids( $job->item_ids ) );
+			self::keyword_done( $id, 'cancelled', 0, '' );
+		}
+		$wpdb->delete( self::table(), array( 'id' => (int) $id ) );
+		return true;
+	}
+
+	/** Remove every finished, failed and cancelled job from the list. @return int Rows removed. */
+	public static function clear_finished() {
+		global $wpdb;
+		return (int) $wpdb->query( 'DELETE FROM ' . self::table() . " WHERE status IN ('done','failed','cancelled')" );
+	}
+
 	/** Re-queue a failed job's story (items may have been marked failed by the writer). */
 	public static function retry( $id ) {
 		global $wpdb;
@@ -188,8 +262,21 @@ class KAW_Jobs {
 		if ( ! $job || 'failed' !== $job->status ) {
 			return new WP_Error( 'kaw_job', 'Only failed jobs can be retried.' );
 		}
-		$ids = array_map( 'intval', explode( ',', $job->item_ids ) );
-		$wpdb->query( 'UPDATE ' . KAW_DB::items() . " SET status = 'new', note = '' WHERE status IN ('failed','queued') AND id IN (" . implode( ',', $ids ) . ')' );
+		if ( in_array( $job->source, array( 'custom', 'keyword' ), true ) ) {
+			$payload = json_decode( (string) $job->payload, true );
+			if ( ! is_array( $payload ) ) {
+				return new WP_Error( 'kaw_job', 'The job settings could not be read.' );
+			}
+			$new = self::enqueue_custom( $payload, $job->title, true, $job->source );
+			if ( ! is_wp_error( $new ) && ! empty( $payload['kw_id'] ) ) {
+				$wpdb->update( KAW_Keywords::table(), array( 'status' => 'queued', 'job_id' => $new, 'message' => '' ), array( 'id' => (int) $payload['kw_id'] ) );
+			}
+			return $new;
+		}
+		$ids = self::ids( $job->item_ids );
+		if ( $ids ) {
+			$wpdb->query( 'UPDATE ' . KAW_DB::items() . " SET status = 'new', note = '' WHERE status IN ('failed','queued') AND id IN (" . implode( ',', $ids ) . ')' );
+		}
 		return self::enqueue( $ids, $job->title, 'retry' );
 	}
 
@@ -201,6 +288,17 @@ class KAW_Jobs {
 	public static function recent( $limit = 8 ) {
 		global $wpdb;
 		return $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM ' . self::table() . ' ORDER BY id DESC LIMIT %d', $limit ) );
+	}
+
+	/** Jobs of one source (auto = Fetch feeds, keyword = Bulk keywords) started today, site time. */
+	public static function count_today( $source ) {
+		global $wpdb;
+		$start = get_gmt_from_date( wp_date( 'Y-m-d 00:00:00' ) );
+		return (int) $wpdb->get_var( $wpdb->prepare(
+			'SELECT COUNT(*) FROM ' . self::table() . " WHERE source = %s AND status IN ('queued','running','done') AND created_at >= %s",
+			$source,
+			$start
+		) );
 	}
 
 	public static function active_count() {

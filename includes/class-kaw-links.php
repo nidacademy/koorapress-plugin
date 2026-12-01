@@ -9,51 +9,47 @@ class KAW_Links {
 
 	const MAX_RELATED = 2;
 
-	/** Section pages linked when the story mentions their topic. */
-	private static $pages = array(
-		'champions-league'    => array( 'champions league', 'ucl' ),
-		'fifa-world-cup-2026' => array( 'world cup' ),
-		'standings'           => array( 'table', 'standings', 'points clear', 'title race', 'relegation' ),
-		'leagues'             => array( 'premier league', 'la liga', 'serie a', 'bundesliga', 'ligue 1', 'championship', 'mls', 'eredivisie' ),
-	);
-
-	/** Linked when nothing more specific fits, so every post has an internal link (Rank Math test). */
-	const FALLBACK_PAGE = 'news';
-
-	/** @return array { internal: [ {url,title} ], external: [ {url,title,source} ] } */
-	public static function for_story( array $story ) {
-		$text   = '';
-		$tokens = array();
+	/**
+	 * @param array $glossary English => Arabic names in this story (Arabic sites), so
+	 *                        related posts with Arabic titles can be matched too.
+	 * @param array $opts     internal_max, ext_max (override the settings), keyword (extra text to match pages on).
+	 * @return array { internal: [ {url,title} ], external: [ {url,title,source} ] }
+	 */
+	public static function for_story( array $story, array $glossary = array(), array $opts = array() ) {
+		$text   = (string) ( $opts['keyword'] ?? '' );
+		$hay    = $text . ' ' . implode( ' ', $glossary );
+		$tokens = KAW_Text::tokens( $text );
 		foreach ( $story['items'] as $it ) {
 			$text  .= ' ' . $it->title . ' ' . $it->summary;
 			$tokens = array_merge( $tokens, KAW_Text::tokens( $it->title ) );
 		}
+		foreach ( $glossary as $ar ) {
+			$tokens = array_merge( $tokens, KAW_Text::tokens( $ar ) );
+		}
 		$tokens = array_values( array_unique( $tokens ) );
 
-		$internal = array();
-		foreach ( self::$pages as $slug => $keywords ) {
-			if ( ! KAW_Text::contains_any( $text, $keywords ) ) {
-				continue;
-			}
-			$page = get_page_by_path( $slug );
-			if ( $page && 'publish' === $page->post_status ) {
-				$internal[] = array( 'url' => get_permalink( $page ), 'title' => $page->post_title );
-				break; // One section page is enough.
-			}
-		}
+		// League and team pages first (theme integration), else a fitting section page.
+		$internal = KAW_Site::targets_for( $text );
+		$seen_url = wp_list_pluck( $internal, 'url' );
 		foreach ( self::related_posts( $tokens ) as $p ) {
-			$internal[] = $p;
+			if ( ! in_array( $p['url'], $seen_url, true ) ) {
+				$internal[] = $p;
+			}
 		}
 		if ( ! $internal ) {
-			$page = get_page_by_path( self::FALLBACK_PAGE );
-			if ( $page && 'publish' === $page->post_status ) {
-				$internal[] = array( 'url' => get_permalink( $page ), 'title' => 'latest football news on ' . get_bloginfo( 'name' ) );
+			// So every post has an internal link (Rank Math test).
+			$page = KAW_Site::news_page();
+			if ( $page ) {
+				$internal[] = array( 'url' => get_permalink( $page ), 'title' => KAW_Lang::is_ar() ? 'آخر أخبار كرة القدم على ' . get_bloginfo( 'name' ) : 'latest football news on ' . get_bloginfo( 'name' ) );
 			}
 		}
+
+		$imax     = isset( $opts['internal_max'] ) ? max( 0, (int) $opts['internal_max'] ) : (int) KAW_Settings::get( 'auto_internal' );
+		$internal = array_slice( $internal, 0, $imax );
 
 		// Source links, filtered by the External links settings.
 		$s        = KAW_Settings::all();
-		$max      = empty( $s['ext_enabled'] ) ? 0 : (int) $s['ext_max'];
+		$max      = isset( $opts['ext_max'] ) ? max( 0, (int) $opts['ext_max'] ) : ( empty( $s['ext_enabled'] ) ? 0 : (int) $s['ext_max'] );
 		$blocked  = KAW_Settings::lines( 'ext_block_domains' );
 		$external = array();
 		$seen     = array();
@@ -72,7 +68,41 @@ class KAW_Links {
 			$external[]          = array( 'url' => $url, 'title' => $it->title, 'source' => $it->source );
 		}
 
-		return array( 'internal' => $internal, 'external' => $external );
+		// Your own links (Settings → Link rules → My links) whose topics this story mentions.
+		$own = self::own_links( $hay . ' ' . $text, $blocked );
+		if ( 'shared' === $s['my_links_count'] ) {
+			$external = array_slice( $external, 0, max( 0, $max - count( $own ) ) );
+			$own      = array_slice( $own, 0, max( 0, $max ) );
+		}
+
+		return array( 'internal' => $internal, 'external' => $external, 'own' => $own );
+	}
+
+	/**
+	 * Your links whose topic words appear in the story (titles, summaries, keyword,
+	 * Arabic names), most specific match first, up to the per-article limit.
+	 */
+	private static function own_links( $text, array $blocked ) {
+		$s     = KAW_Settings::all();
+		$limit = (int) $s['my_links_max'];
+		$found = array();
+		if ( $limit < 1 ) {
+			return array();
+		}
+		foreach ( (array) $s['my_links'] as $l ) {
+			if ( empty( $l['url'] ) || self::domain_blocked( $l['url'], $blocked ) ) {
+				continue;
+			}
+			$keys = array_filter( array_map( 'trim', preg_split( '/[,،\n]+/u', (string) $l['keys'] ) ) );
+			$hit  = $keys ? KAW_Text::contains_any( $text, $keys ) : false;
+			if ( false !== $hit ) {
+				$found[] = $l + array( 'match' => $hit, 'own' => true, 'title' => $l['anchor'], 'source' => wp_parse_url( $l['url'], PHP_URL_HOST ) );
+			}
+		}
+		usort( $found, function ( $a, $b ) {
+			return mb_strlen( $b['match'] ) <=> mb_strlen( $a['match'] );
+		} );
+		return array_slice( $found, 0, $limit );
 	}
 
 	/** Published posts whose titles share at least two meaningful words with the story. */
@@ -116,6 +146,9 @@ class KAW_Links {
 		foreach ( $links['external'] as $l ) {
 			$allowed[ self::key( $l['url'] ) ] = array( 'url' => $l['url'], 'external' => true );
 		}
+		foreach ( (array) ( $links['own'] ?? array() ) as $l ) {
+			$allowed[ self::key( $l['url'] ) ] = array( 'url' => $l['url'], 'external' => true, 'rel' => $l['rel'] ?? 'follow' );
+		}
 
 		$used = array();
 		$html = preg_replace_callback(
@@ -127,7 +160,7 @@ class KAW_Links {
 				}
 				$used[ $k ] = true;
 				$a          = $allowed[ $k ];
-				$attrs      = $a['external'] ? self::external_attrs() : '';
+				$attrs      = $a['external'] ? self::external_attrs( $a['rel'] ?? '' ) : '';
 				return '<a href="' . esc_url( $a['url'] ) . '"' . $attrs . '>' . $m[3] . '</a>';
 			},
 			$html
@@ -143,10 +176,15 @@ class KAW_Links {
 	}
 
 	/** target/rel attributes for source links, from the External links settings. */
-	private static function external_attrs() {
+	private static function external_attrs( $own_rel = '' ) {
 		$s   = KAW_Settings::all();
 		$rel = array();
-		if ( 'nofollow' === $s['ext_rel'] ) {
+		if ( $own_rel ) {
+			// Your own links carry the type set on their row.
+			if ( 'follow' !== $own_rel ) {
+				$rel[] = $own_rel;
+			}
+		} elseif ( 'nofollow' === $s['ext_rel'] ) {
 			$rel[] = 'nofollow';
 		}
 		$attrs = '';

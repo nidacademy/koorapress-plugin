@@ -30,11 +30,11 @@ class KAW_SEO {
 		}
 		$re = '/' . implode( '|', array_map( function ( $k ) {
 			return preg_quote( $k, '/' );
-		}, $kws ) ) . '/i';
+		}, $kws ) ) . '/iu';
 		preg_match_all( $re, $text, $m );
 		$per = array_fill_keys( $kws, 0 );
 		foreach ( $m[0] as $hit ) {
-			$per[ strtolower( $hit ) ] = ( $per[ strtolower( $hit ) ] ?? 0 ) + 1;
+			$per[ mb_strtolower( $hit ) ] = ( $per[ mb_strtolower( $hit ) ] ?? 0 ) + 1;
 		}
 		return array( 'density' => round( count( $m[0] ) / $words * 100, 2 ), 'matches' => count( $m[0] ), 'words' => $words, 'per' => $per );
 	}
@@ -103,6 +103,11 @@ class KAW_SEO {
 	/** Slug built from the focus keyword, trimmed so the full URL stays within 75 characters. */
 	public static function slug_for( $keyword, $fallback = '' ) {
 		$slug = sanitize_title( $keyword ? $keyword : $fallback );
+		// Non-Latin keywords (Arabic) become percent-encoded slugs: keep the whole keyword,
+		// since cutting the encoded text would break letters and lose "keyword in URL".
+		if ( false !== strpos( $slug, '%' ) ) {
+			return $slug;
+		}
 		// home_url('/') + slug + trailing slash.
 		$budget = self::MAX_URL - strlen( home_url( '/' ) ) - 1;
 		if ( $budget >= 8 && strlen( $slug ) > $budget ) {
@@ -182,7 +187,7 @@ class KAW_SEO {
 		$long = 0;
 		preg_match_all( '#<p[^>]*>(.*?)</p>#is', $html, $pm );
 		foreach ( $pm[1] as $p ) {
-			if ( str_word_count( wp_strip_all_tags( $p ) ) > 120 ) {
+			if ( KAW_Text::word_count( $p ) > 120 ) {
 				$long++;
 			}
 		}
@@ -201,7 +206,8 @@ class KAW_SEO {
 			'keywordInSubheadings'    => array( $in_sub, 'Focus keyword in a subheading' ),
 			'keywordInImageAlt'       => array( $in_alt, 'Focus keyword in image alt text' ),
 			'keywordDensity'          => array( $dens >= 1 && $dens <= 2.5, 'Keyword density 1-2.5% (all keywords, as Rank Math counts)', $dens . '% (' . $rmd['matches'] . ' matches)' ),
-			'lengthPermalink'         => array( strlen( $url ) <= self::MAX_URL, 'URL 75 characters or less', strlen( $url ) . ' characters' ),
+			// Counted as people read it (Arabic letters, not their %xx encoding).
+			'lengthPermalink'         => array( mb_strlen( rawurldecode( $url ) ) <= self::MAX_URL, 'URL 75 characters or less', mb_strlen( rawurldecode( $url ) ) . ' characters' ),
 			'linksHasExternals'       => array( $ext > 0, 'Links to external sources' ),
 			'linksNotAllExternals'    => array( $extdf > 0, 'At least one followed external link' ),
 			'linksHasInternal'        => array( $int > 0, 'Internal links' ),
@@ -266,6 +272,10 @@ class KAW_SEO {
 
 	/** Candidates that Rank Math actually counts, for the prompt. */
 	public static function usable_power_words() {
+		if ( KAW_Lang::is_ar() ) {
+			// Our Arabic list, which KAW_Lang also adds to Rank Math's own list.
+			return array_values( array_intersect( KAW_Lang::ar_power_words(), self::power_words() ) ?: KAW_Lang::ar_power_words() );
+		}
 		$list = self::power_words();
 		if ( ! $list ) {
 			return self::POWER_CANDIDATES;

@@ -1,5 +1,38 @@
 # Changelog
 
+## 1.2.0
+
+- A reply that is cut off or unreadable is retried once with more room (and less thinking for reasoning models); if it still fails, the message says what to change. Failed articles show their cost.
+- Takeaways and FAQ labels follow the article language.
+- **My links** (Settings → Link rules): your own external links with topic words in Arabic and English, an optional anchor and a link type (followed, nofollow, sponsored). When a story mentions a topic, its link is offered to the AI and placed once on a natural mention.
+- New **Prompts** screen: every instruction the AI receives (writing style, English and Arabic avoid lists, Arabic rules, outline, repair, and one structure per article type) can be edited and reset to the default.
+- Better writing prompts, adapted from claude-blog (MIT) and the FLOW prompts (CC BY 4.0): claim fidelity (no "in talks" becoming "agreed"), purpose-first sections, one idea per paragraph, no em dashes, and avoid lists for generic wording and repetitive patterns in English and Arabic.
+- New article types: Comparison (X vs Y), Guide / how-to, FAQ page and Opinion. Preview, analysis, profile, explainer, comparison, guide and opinion get a key takeaways box; several get an FAQ when readers would ask more.
+- Outline first: Long and Very long articles are planned (angle, sections, facts per section) before they are written.
+- Step-by-step setup: Generate, Fetch feeds and Bulk keywords now go one step at a time (source, AI models, article, links, publishing) with Back / Next and a review page before saving or generating.
+
+- Copied-text safety net: when an article reuses too much source wording, the copied paragraphs are rewritten automatically instead of the article being rejected. Stronger rule when sources are in the article language.
+- Clear message when a model returns an empty reply.
+- New **Schedule** screen: one card per automation with day columns (each day can be switched on or off), posting times added with an hour/minute/AM-PM picker and removed with one click, Clear all, and Turn on/off. Saving moves already scheduled posts to the new times. Also lists upcoming posts (Publish now / Move / Unschedule) and publishing health with automatic catch-up of missed posts.
+- Two independent automations, **Fetch feeds** and **Bulk keywords**, each with its own on/off, articles per day, active hours, publishing, article, model, image and link settings. Bulk keywords: upload a list by pasting or a .txt/.csv file; each keyword becomes one article.
+- Simpler "Add a feed" form (name, URL, priority).
+- Delete button on each Generation entry and a "Clear finished" button (posts are kept).
+
+- New **Generate** screen: write one article from a keyword, with language, article type (news, match report, preview, analysis, transfer, profile, list, explainer), size, category, facts source (latest news, your notes or none), images, internal and external links, text model and image provider.
+- New **Automation** screen: schedule, publishing, article length and images, model overrides, links and story selection. RSS feeds keep their own screen, listed before Settings.
+- **Settings** now holds only global settings: OpenRouter, default text and image models, writing defaults, link rules, and image providers.
+- Image providers: Pollinations.ai, Pexels, Cloudflare Workers AI, Google Gemini, fal.ai, Replicate, Runware, kie.ai and ModelScope, each with a key, a default model and a Test button.
+- Image failover: providers are tried in your order; a failed one is paused for a while and the next one is used. Retries, wait time, pause time and the final fallback are configurable.
+- Featured image modes (branded, AI or stock photo, photo behind the branded headline, none) and AI images inside the article.
+- Reset keeps the image provider keys when "Keep my API keys" is ticked.
+
+## 1.1.0
+
+- Arabic articles: new "Article language" setting (follows the site language by default). The AI writes in Modern Standard Arabic from English feeds, with Western digits and the site's own spelling of names (glossary).
+- Arabic SEO: word counts, keyword checks and slugs work with Arabic text; Arabic power words added to Rank Math's list.
+- Arabic featured images: IBM Plex Sans Arabic font, joined letters and a right-to-left layout.
+- Internal links to league and team pages (Koora Dash / Kora Arabs themes) and to the standings, fixtures, leagues and news pages, in English or Arabic slugs.
+
 ## 1.0.0
 
 - First public release on GitHub.

@@ -52,18 +52,31 @@ class KAW_Scheduler {
 	}
 
 	public static function do_fetch() {
-		if ( KAW_Settings::get( 'enabled' ) ) {
+		$s = KAW_Settings::all();
+		// Bulk keywords with "Latest news" also read the fetched reports.
+		if ( ! empty( $s['enabled'] ) || ( ! empty( $s['kw_enabled'] ) && 'news' === $s['kw_facts'] ) ) {
 			KAW_Fetcher::run();
 		}
 	}
 
 	public static function do_tick() {
+		update_option( 'kaw_last_tick', time(), false );
+		KAW_Schedule::catch_up();
 		// Finish anything queued from the dashboard, even if its worker never started.
 		KAW_Jobs::run_pending();
-		$res = KAW_Writer::generate_next( false );
-		// Only log skips that need attention; routine "waiting" states stay quiet.
-		if ( is_wp_error( $res ) && in_array( $res->get_error_code(), array( 'kaw_no_key', 'kaw_empty' ), true ) && KAW_Settings::get( 'enabled' ) ) {
-			KAW_Logger::info( 'tick', $res->get_error_message() );
+		$s = KAW_Settings::all();
+		if ( empty( $s['enabled'] ) && empty( $s['kw_enabled'] ) ) {
+			return;
+		}
+		foreach ( KAW_Writer::generate_next( false ) as $res ) {
+			// Only log skips that need attention; routine "waiting" states stay quiet.
+			if ( is_wp_error( $res ) && in_array( $res->get_error_code(), array( 'kaw_no_key', 'kaw_empty', 'kaw_budget' ), true ) ) {
+				$key = 'kaw_tick_note_' . md5( $res->get_error_message() );
+				if ( ! get_transient( $key ) ) {
+					set_transient( $key, 1, 6 * HOUR_IN_SECONDS ); // Once every 6 hours, not every 15 minutes.
+					KAW_Logger::info( 'tick', $res->get_error_message() );
+				}
+			}
 		}
 	}
 }

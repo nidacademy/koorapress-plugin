@@ -3,43 +3,105 @@ defined( 'ABSPATH' ) || exit;
 
 /**
  * Plugin settings stored in a single option.
+ *
+ * The Settings and Automation screens each save their own part of it: every
+ * form sends a hidden `_section`, and fields that are not on that form keep
+ * their stored value.
  */
 class KAW_Settings {
 
 	const OPTION = 'kaw_settings';
 
+	/** Checkbox fields per screen: an unticked box is not posted, so it means 0. */
+	private static $checkboxes = array(
+		'settings'   => array( 'img_failover', 'ext_new_tab', 'ext_no_lead', 'ext_skip_video', 'ext_check_live' ),
+		'automation' => array( 'enabled', 'ext_enabled', 'append_credits' ),  // Fetch feeds.
+		'keywords'   => array( 'kw_enabled', 'kw_credits' ),                 // Bulk keywords.
+	);
+
 	public static function defaults() {
 		return array(
-			'enabled'          => 0,             // Kill switch: automation is off until turned on.
+			/* ---- Settings: APIs, default models, writing defaults ---- */
 			'api_key'          => '',
-			'model'            => 'anthropic/claude-sonnet-5.5',
+			'model'            => 'anthropic/claude-sonnet-5.5', // Default text model for the whole plugin.
 			'temperature'      => 0.6,
 			'max_tokens'       => 10000,         // Sonnet reasons before answering; 4000 can truncate the JSON.
-			'posts_per_day'    => 5,
-			'active_start'     => 7,             // Site-local hour.
-			'active_end'       => 23,
-			'publish_mode'     => 'draft',       // draft | publish | schedule
+			'monthly_budget'   => 20,            // USD, 0 = no limit.
+			'img_default'      => 'auto',        // Default image provider: auto (first ready in priority order) or a provider id.
+			'img_providers'    => array( 'pollinations' => array( 'enabled' => 1 ) ),
+			'img_order'        => array( 'pollinations', 'pexels', 'cloudflare', 'gemini', 'fal', 'replicate', 'runware', 'kie', 'modelscope' ),
+			'img_failover'     => 1,             // Try the next provider when one fails.
+			'img_retries'      => 1,             // Attempts per provider before moving on.
+			'img_timeout'      => 90,            // Seconds to wait for one image.
+			'img_cooldown'     => 15,            // Minutes a failed provider is skipped.
+			'img_final'        => 'branded',     // When every provider fails: branded (server-made image) | none.
+			'language'         => 'auto',        // auto (site language) | en | ar: language the articles are written in.
 			'author_id'        => 0,
 			'default_category' => (int) get_option( 'default_category' ),
-			'target_words'     => 800,
-			'min_words'        => 600,
-			'monthly_budget'   => 20,            // USD, 0 = no limit.
-			'fetch_interval'   => 30,            // Minutes.
-			'max_item_age'     => 36,            // Hours.
-			'featured_image'   => 1,             // Branded headline image from assets/backgrounds.
-			'ext_enabled'      => 1,             // External (source) links.
-			'ext_max'          => 2,
+			'site_voice'       => 'Energetic but factual football news for a global English-speaking audience. Clear, short paragraphs.',
+			'writing_prompt'   => '',            // Empty = KAW_Prompt::default_style().
 			'ext_rel'          => 'follow',      // follow | nofollow
 			'ext_new_tab'      => 1,
 			'ext_no_lead'      => 1,
 			'ext_skip_video'   => 1,
 			'ext_check_live'   => 1,
 			'ext_block_domains' => '',
+			'my_links'         => array(),       // Your own external links: [ url, keys, anchor, rel ].
+			'my_links_max'     => 2,             // Per article.
+			'my_links_count'   => 'extra',       // extra (on top of the source links) | shared (within the external link limit).
+
+			/* ---- Automation ---- */
+			'enabled'          => 0,             // Kill switch: automation is off until turned on.
+
+			/* ---- Bulk keywords automation (runs on its own, next to the feeds) ---- */
+			'kw_enabled'       => 0,
+			'kw_per_day'       => 5,
+			'kw_start'         => 7,
+			'kw_end'           => 23,
+			'kw_publish_mode'  => 'draft',
+			'kw_publish_times' => '',
+			'kw_target_words'  => 800,
+			'kw_min_words'     => 600,
+			'kw_model'         => '',            // '' = default text model.
+			'kw_featured'      => 'branded',
+			'kw_images'        => 0,
+			'kw_img_provider'  => '',
+			'kw_img_model'     => '',
+			'kw_internal'      => 3,
+			'kw_ext_max'       => 2,             // 0 = no external links.
+			'kw_credits'       => 0,
+			'kw_type'          => 'news',        // Article type for bulk keywords.
+			'kw_facts'         => 'news',        // news (search the latest reports) | none (evergreen).
+			'kw_category'      => 0,             // 0 = the AI picks.
+			'kw_order'         => 'oldest',      // oldest | random
+			'posts_per_day'    => 5,
+			'active_start'     => 7,             // Site-local hour.
+			'active_end'       => 23,
+			'publish_mode'     => 'draft',       // draft | publish | schedule
+			'publish_times'    => '',            // 1.2 beta: one list of times for every day (moved into sched_plan).
+			'sched_plan'       => array(         // Schedule screen: weekday (0 = Sunday) => "HH:MM, HH:MM" per automation.
+				'feeds'    => array( '', '', '', '', '', '', '' ),
+				'keywords' => array( '', '', '', '', '', '', '' ),
+			),
+			'sched_on'         => array(         // Day switches of the plan: weekday => 1 on / 0 off.
+				'feeds'    => array( 1, 1, 1, 1, 1, 1, 1 ),
+				'keywords' => array( 1, 1, 1, 1, 1, 1, 1 ),
+			),
+			'target_words'     => 800,
+			'min_words'        => 600,
+			'fetch_interval'   => 30,            // Minutes.
+			'max_item_age'     => 36,            // Hours.
+			'auto_model'       => '',            // '' = default text model.
+			'auto_featured'    => 'branded',     // branded | ai | ai_branded | none
+			'auto_images'      => 0,             // Images inside the article.
+			'auto_img_provider' => '',           // '' = default image provider.
+			'auto_img_model'   => '',            // '' = that provider's default model.
+			'auto_internal'    => 3,             // Max internal links.
+			'ext_enabled'      => 1,             // External (source) links.
+			'ext_max'          => 2,
 			'append_credits'   => 0,             // Sources are linked inline by the prompt.
-			'writing_prompt'   => '',            // Empty = KAW_Prompt::default_style().
 			'boost_keywords'   => "world cup\nchampions league\npremier league\nla liga\nreal madrid\nbarcelona\nmanchester united\nmanchester city\nliverpool\narsenal\nchelsea\nmessi\nronaldo\nyamal\nmbappe\nhaaland\ntransfer",
 			'block_keywords'   => "live blog\nas it happened\nquiz\npodcast\nbetting\nodds\nboxing\nheavyweight\ngolf\ncricket\ntennis\nformula 1\nf1\nrugby\nnfl\nnba\ndarts\nsnooker\nrace to dubai",
-			'site_voice'       => 'Energetic but factual football news for a global English-speaking audience. Clear, short paragraphs.',
 		);
 	}
 
@@ -53,7 +115,19 @@ class KAW_Settings {
 	}
 
 	public static function all() {
-		return wp_parse_args( (array) get_option( self::OPTION, array() ), self::defaults() );
+		$raw = (array) get_option( self::OPTION, array() );
+		// 1.1 and older: "featured_image" on/off became the featured image mode.
+		if ( ! isset( $raw['auto_featured'] ) && isset( $raw['featured_image'] ) ) {
+			$raw['auto_featured'] = $raw['featured_image'] ? 'branded' : 'none';
+		}
+		unset( $raw['featured_image'], $raw['auto_source'] );
+		// The single "Publishing times" box became the weekly plan: copy it to every day.
+		foreach ( array( 'feeds' => 'publish_times', 'keywords' => 'kw_publish_times' ) as $auto => $old ) {
+			if ( ! empty( $raw[ $old ] ) && empty( array_filter( (array) ( $raw['sched_plan'][ $auto ] ?? array() ) ) ) ) {
+				$raw['sched_plan'][ $auto ] = array_fill( 0, 7, (string) $raw[ $old ] );
+			}
+		}
+		return wp_parse_args( $raw, self::defaults() );
 	}
 
 	public static function get( $key ) {
@@ -70,44 +144,200 @@ class KAW_Settings {
 	}
 
 	public static function sanitize( $in ) {
-		$d   = self::defaults();
-		$old = self::all();
+		$in      = is_array( $in ) ? $in : array();
+		$d       = self::defaults();
+		$old     = self::all();
+		$section = sanitize_key( $in['_section'] ?? '' );
+		unset( $in['_section'] );
+
+		// The Schedule screen saves one automation's card at a time: keep the other one.
+		if ( 'schedule' === $section ) {
+			$auto = 'keywords' === ( $in['_auto'] ?? '' ) ? 'keywords' : 'feeds';
+			$plan = (array) $old['sched_plan'];
+			$on   = (array) $old['sched_on'];
+			$plan[ $auto ] = (array) ( $in['sched_plan'][ $auto ] ?? array() );
+			$on[ $auto ]   = array();
+			for ( $w = 0; $w < 7; $w++ ) {
+				$on[ $auto ][ $w ] = empty( $in['sched_on'][ $auto ][ $w ] ) ? 0 : 1;
+			}
+			$in['sched_plan'] = $plan;
+			$in['sched_on']   = $on;
+			add_action( 'shutdown', function () use ( $auto ) {
+				KAW_Schedule::reflow( $auto ); // Scheduled posts move to the new times.
+			} );
+		}
+		unset( $in['_auto'] );
+
+		// Removing every row of My links sends nothing: that means "no links".
+		if ( 'settings' === $section && ! isset( $in['my_links'] ) ) {
+			$in['my_links'] = array();
+		}
+		foreach ( self::$checkboxes[ $section ] ?? array() as $k ) {
+			$in[ $k ] = empty( $in[ $k ] ) ? 0 : 1;
+		}
+		// Anything this form did not send keeps its stored value.
+		$in  = array_merge( $old, $in );
 		$out = array();
 
-		$out['enabled']          = empty( $in['enabled'] ) ? 0 : 1;
+		/* ---- Settings ---- */
 		// Keep the stored key when the password field is left blank.
-		$out['api_key']          = isset( $in['api_key'] ) && '' !== trim( $in['api_key'] ) ? sanitize_text_field( trim( $in['api_key'] ) ) : $old['api_key'];
-		$out['model']            = sanitize_text_field( $in['model'] ?? $d['model'] );
-		$out['temperature']      = min( 1.5, max( 0, (float) ( $in['temperature'] ?? $d['temperature'] ) ) );
-		$out['max_tokens']       = min( 16000, max( 1000, (int) ( $in['max_tokens'] ?? $d['max_tokens'] ) ) );
-		$out['posts_per_day']    = min( 48, max( 1, (int) ( $in['posts_per_day'] ?? $d['posts_per_day'] ) ) );
-		$out['active_start']     = min( 23, max( 0, (int) ( $in['active_start'] ?? 0 ) ) );
-		$out['active_end']       = min( 24, max( 1, (int) ( $in['active_end'] ?? 24 ) ) );
-		$out['publish_mode']     = in_array( $in['publish_mode'] ?? '', array( 'draft', 'publish', 'schedule' ), true ) ? $in['publish_mode'] : 'draft';
-		$out['author_id']        = max( 1, (int) ( $in['author_id'] ?? 1 ) );
-		$out['default_category'] = max( 1, (int) ( $in['default_category'] ?? 1 ) );
-		$out['target_words']     = min( 2000, max( 150, (int) ( $in['target_words'] ?? $d['target_words'] ) ) );
-		$out['min_words']        = min( $out['target_words'], max( 100, (int) ( $in['min_words'] ?? $d['min_words'] ) ) );
-		$out['monthly_budget']   = max( 0, (float) ( $in['monthly_budget'] ?? $d['monthly_budget'] ) );
-		$out['fetch_interval']   = min( 1440, max( 10, (int) ( $in['fetch_interval'] ?? $d['fetch_interval'] ) ) );
-		$out['max_item_age']     = min( 168, max( 2, (int) ( $in['max_item_age'] ?? $d['max_item_age'] ) ) );
-		$out['append_credits']   = empty( $in['append_credits'] ) ? 0 : 1;
-		$out['featured_image']   = empty( $in['featured_image'] ) ? 0 : 1;
-		foreach ( array( 'ext_enabled', 'ext_new_tab', 'ext_no_lead', 'ext_skip_video', 'ext_check_live' ) as $k ) {
+		$out['api_key']        = '' !== trim( (string) $in['api_key'] ) ? sanitize_text_field( trim( $in['api_key'] ) ) : $old['api_key'];
+		$out['model']          = self::model_id( $in['model'] ) ? self::model_id( $in['model'] ) : $d['model'];
+		$out['temperature']    = min( 1.5, max( 0, (float) $in['temperature'] ) );
+		$out['max_tokens']     = min( 32000, max( 1000, (int) $in['max_tokens'] ) );
+		$out['monthly_budget'] = max( 0, (float) $in['monthly_budget'] );
+
+		$ids                  = array_keys( KAW_Images::providers() );
+		$out['img_default']   = in_array( $in['img_default'], array_merge( array( 'auto' ), $ids ), true ) ? $in['img_default'] : 'auto';
+		$out['img_providers'] = self::providers( (array) $in['img_providers'], (array) $old['img_providers'], 'settings' === $section );
+		$order                = array_values( array_intersect( array_map( 'sanitize_key', (array) $in['img_order'] ), $ids ) );
+		$out['img_order']     = array_values( array_unique( array_merge( $order, $ids ) ) );
+		$out['img_failover']  = empty( $in['img_failover'] ) ? 0 : 1;
+		$out['img_retries']   = min( 3, max( 1, (int) $in['img_retries'] ) );
+		$out['img_timeout']   = min( 300, max( 15, (int) $in['img_timeout'] ) );
+		$out['img_cooldown']  = min( 1440, max( 0, (int) $in['img_cooldown'] ) );
+		$out['img_final']     = 'none' === $in['img_final'] ? 'none' : 'branded';
+
+		$out['language']         = in_array( $in['language'], array( 'auto', 'en', 'ar' ), true ) ? $in['language'] : 'auto';
+		$out['author_id']        = max( 1, (int) $in['author_id'] );
+		$out['default_category'] = max( 1, (int) $in['default_category'] );
+		$out['site_voice']       = sanitize_textarea_field( (string) $in['site_voice'] );
+		// The prompt contains XML-style tags, so it is stored raw (admins only, never rendered unescaped).
+		$prompt                  = trim( str_replace( "\r\n", "\n", (string) $in['writing_prompt'] ) );
+		$out['writing_prompt']   = ( trim( KAW_Prompt::default_style() ) === $prompt ) ? '' : mb_substr( $prompt, 0, 30000 );
+		$out['ext_rel']          = 'nofollow' === $in['ext_rel'] ? 'nofollow' : 'follow';
+		foreach ( array( 'ext_new_tab', 'ext_no_lead', 'ext_skip_video', 'ext_check_live' ) as $k ) {
 			$out[ $k ] = empty( $in[ $k ] ) ? 0 : 1;
 		}
-		$out['ext_max']           = min( 5, max( 1, (int) ( $in['ext_max'] ?? $d['ext_max'] ) ) );
-		$out['ext_rel']           = ( 'nofollow' === ( $in['ext_rel'] ?? '' ) ) ? 'nofollow' : 'follow';
-		$out['ext_block_domains'] = sanitize_textarea_field( $in['ext_block_domains'] ?? '' );
-		$out['boost_keywords']   = sanitize_textarea_field( $in['boost_keywords'] ?? '' );
-		$out['block_keywords']   = sanitize_textarea_field( $in['block_keywords'] ?? '' );
-		$out['site_voice']       = sanitize_textarea_field( $in['site_voice'] ?? '' );
-		// The prompt contains XML-style tags, so it is stored raw (admins only, never rendered unescaped).
-		$prompt                  = trim( str_replace( "\r\n", "\n", (string) ( $in['writing_prompt'] ?? $old['writing_prompt'] ) ) );
-		$out['writing_prompt']   = ( trim( KAW_Prompt::default_style() ) === $prompt ) ? '' : mb_substr( $prompt, 0, 30000 );
+		$out['ext_block_domains'] = sanitize_textarea_field( (string) $in['ext_block_domains'] );
+		$out['my_links']          = self::my_links( (array) $in['my_links'] );
+		$out['my_links_max']      = min( 5, max( 0, (int) $in['my_links_max'] ) );
+		$out['my_links_count']    = 'shared' === $in['my_links_count'] ? 'shared' : 'extra';
+
+		/* ---- Automation ---- */
+		$out['enabled']        = empty( $in['enabled'] ) ? 0 : 1;
+		$out['kw_enabled']      = empty( $in['kw_enabled'] ) ? 0 : 1;
+		$out['kw_per_day']      = min( 48, max( 1, (int) $in['kw_per_day'] ) );
+		$out['kw_start']        = min( 23, max( 0, (int) $in['kw_start'] ) );
+		$out['kw_end']          = min( 24, max( 1, (int) $in['kw_end'] ) );
+		$out['kw_publish_times'] = '';
+		$out['sched_plan']       = array();
+		$out['sched_on']         = array();
+		foreach ( array( 'feeds', 'keywords' ) as $auto ) {
+			for ( $w = 0; $w < 7; $w++ ) {
+				$out['sched_plan'][ $auto ][ $w ] = implode( ', ', self::times( (string) ( $in['sched_plan'][ $auto ][ $w ] ?? '' ) ) );
+				$out['sched_on'][ $auto ][ $w ]   = isset( $in['sched_on'][ $auto ][ $w ] ) ? ( empty( $in['sched_on'][ $auto ][ $w ] ) ? 0 : 1 ) : 1;
+			}
+		}
+		$out['kw_publish_mode'] = in_array( $in['kw_publish_mode'], array( 'draft', 'publish', 'schedule' ), true ) ? $in['kw_publish_mode'] : 'draft';
+		$out['kw_target_words'] = min( 3000, max( 150, (int) $in['kw_target_words'] ) );
+		$out['kw_min_words']    = min( $out['kw_target_words'], max( 100, (int) $in['kw_min_words'] ) );
+		$out['kw_model']        = self::model_id( $in['kw_model'] );
+		$out['kw_featured']     = in_array( $in['kw_featured'], array( 'branded', 'ai', 'ai_branded', 'none' ), true ) ? $in['kw_featured'] : 'branded';
+		$out['kw_images']       = min( 6, max( 0, (int) $in['kw_images'] ) );
+		$out['kw_img_provider'] = in_array( $in['kw_img_provider'], $ids, true ) ? $in['kw_img_provider'] : '';
+		$out['kw_img_model']    = self::model_id( $in['kw_img_model'] );
+		$out['kw_internal']     = min( 5, max( 0, (int) $in['kw_internal'] ) );
+		$out['kw_ext_max']      = min( 5, max( 0, (int) $in['kw_ext_max'] ) );
+		$out['kw_credits']      = empty( $in['kw_credits'] ) ? 0 : 1;
+		$out['kw_type']        = isset( KAW_Generate::types()[ $in['kw_type'] ] ) ? $in['kw_type'] : 'news';
+		$out['kw_facts']       = 'none' === $in['kw_facts'] ? 'none' : 'news';
+		$out['kw_category']    = max( 0, (int) $in['kw_category'] );
+		$out['kw_order']       = 'random' === $in['kw_order'] ? 'random' : 'oldest';
+		$out['posts_per_day']  = min( 48, max( 1, (int) $in['posts_per_day'] ) );
+		$out['active_start']   = min( 23, max( 0, (int) $in['active_start'] ) );
+		$out['active_end']     = min( 24, max( 1, (int) $in['active_end'] ) );
+		$out['publish_times']  = '';
+		$out['publish_mode']   = in_array( $in['publish_mode'], array( 'draft', 'publish', 'schedule' ), true ) ? $in['publish_mode'] : 'draft';
+		$out['target_words']   = min( 3000, max( 150, (int) $in['target_words'] ) );
+		$out['min_words']      = min( $out['target_words'], max( 100, (int) $in['min_words'] ) );
+		$out['fetch_interval'] = min( 1440, max( 10, (int) $in['fetch_interval'] ) );
+		$out['max_item_age']   = min( 168, max( 2, (int) $in['max_item_age'] ) );
+		$out['auto_model']     = self::model_id( $in['auto_model'] );
+		$out['auto_featured']  = in_array( $in['auto_featured'], array( 'branded', 'ai', 'ai_branded', 'none' ), true ) ? $in['auto_featured'] : 'branded';
+		$out['auto_images']    = min( 6, max( 0, (int) $in['auto_images'] ) );
+		$out['auto_img_provider'] = in_array( $in['auto_img_provider'], $ids, true ) ? $in['auto_img_provider'] : '';
+		$out['auto_img_model'] = self::model_id( $in['auto_img_model'] );
+		$out['auto_internal']  = min( 5, max( 0, (int) $in['auto_internal'] ) );
+		$out['ext_enabled']    = empty( $in['ext_enabled'] ) ? 0 : 1;
+		$out['ext_max']        = min( 5, max( 1, (int) $in['ext_max'] ) );
+		$out['append_credits'] = empty( $in['append_credits'] ) ? 0 : 1;
+		$out['boost_keywords'] = sanitize_textarea_field( (string) $in['boost_keywords'] );
+		$out['block_keywords'] = sanitize_textarea_field( (string) $in['block_keywords'] );
 
 		if ( (int) $out['fetch_interval'] !== (int) $old['fetch_interval'] ) {
 			add_action( 'shutdown', array( 'KAW_Scheduler', 'reschedule' ) );
+		}
+		return $out;
+	}
+
+	/**
+	 * Publishing times from free text ("9, 13:30, 18h00, ٢٠:٠٠") as sorted "HH:MM" values.
+	 *
+	 * @return string[]
+	 */
+	public static function times( $text ) {
+		$text = strtr( (string) $text, array( '٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9' ) );
+		preg_match_all( '/(\d{1,2})(?:\s*[:.hH]\s*(\d{2}))?/', $text, $m, PREG_SET_ORDER );
+		$out = array();
+		foreach ( $m as $x ) {
+			$h  = (int) $x[1];
+			$mi = isset( $x[2] ) && '' !== $x[2] ? (int) $x[2] : 0;
+			if ( $h <= 23 && $mi <= 59 ) {
+				$out[ sprintf( '%02d:%02d', $h, $mi ) ] = true;
+			}
+		}
+		$out = array_keys( $out );
+		sort( $out );
+		return array_slice( $out, 0, 48 );
+	}
+
+	/** Your own external links: rows without a valid URL or topic words are dropped. */
+	private static function my_links( array $rows ) {
+		$out = array();
+		foreach ( array_slice( array_values( $rows ), 0, 200 ) as $r ) {
+			$url  = esc_url_raw( trim( (string) ( $r['url'] ?? '' ) ), array( 'http', 'https' ) );
+			$keys = mb_substr( sanitize_text_field( (string) ( $r['keys'] ?? '' ) ), 0, 300 );
+			if ( ! $url || '' === trim( $keys ) || ! wp_http_validate_url( $url ) ) {
+				continue;
+			}
+			$out[] = array(
+				'url'    => $url,
+				'keys'   => $keys,
+				'anchor' => mb_substr( sanitize_text_field( (string) ( $r['anchor'] ?? '' ) ), 0, 120 ),
+				'rel'    => in_array( $r['rel'] ?? '', array( 'follow', 'nofollow', 'sponsored' ), true ) ? $r['rel'] : 'follow',
+			);
+		}
+		return $out;
+	}
+
+	/** Model IDs: letters, digits and / : @ . _ - only. */
+	public static function model_id( $v ) {
+		return mb_substr( preg_replace( '#[^A-Za-z0-9/:@._\-]#', '', (string) $v ), 0, 190 );
+	}
+
+	/**
+	 * Image provider settings. Blank key fields keep the saved key; "clear" removes it.
+	 *
+	 * @param bool $form True when posted from the Settings screen (unticked "enabled" means off).
+	 */
+	private static function providers( array $in, array $old, $form ) {
+		$out = array();
+		foreach ( array_keys( KAW_Images::providers() ) as $id ) {
+			$p   = (array) ( $in[ $id ] ?? array() );
+			$o   = (array) ( $old[ $id ] ?? array() );
+			$key = trim( (string) ( $p['key'] ?? '' ) );
+			if ( ! empty( $p['clear'] ) ) {
+				$key = '';
+			} elseif ( '' === $key ) {
+				$key = (string) ( $o['key'] ?? '' );
+			}
+			$out[ $id ] = array(
+				'enabled' => $form ? ( empty( $p['enabled'] ) ? 0 : 1 ) : ( empty( $p['enabled'] ?? $o['enabled'] ?? 0 ) ? 0 : 1 ),
+				'key'     => sanitize_text_field( $key ),
+				'account' => preg_replace( '/[^A-Za-z0-9]/', '', (string) ( $p['account'] ?? ( $o['account'] ?? '' ) ) ),
+				'model'   => self::model_id( $p['model'] ?? ( $o['model'] ?? '' ) ),
+			);
 		}
 		return $out;
 	}
