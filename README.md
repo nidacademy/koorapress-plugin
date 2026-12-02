@@ -1,5 +1,5 @@
 <p align="center">
-  <img src=".github/images/banner.webp" alt="Koora AutoWriter: AI football news from RSS feeds for WordPress" width="100%">
+  <img src=".github/images/banner.webp" alt="KooraPress Plugin: AI football news from RSS feeds for WordPress" width="100%">
 </p>
 
 <p align="center">
@@ -28,7 +28,7 @@
 
 ---
 
-**Koora AutoWriter** is a free WordPress plugin that watches football RSS feeds, groups reports about the same story, and writes one original news article per story with AI (any model on OpenRouter). Articles come out Rank Math-ready, with a branded featured image made on your own server and links to the sources.
+**KooraPress Plugin** is a free WordPress plugin that watches football RSS feeds, groups reports about the same story, and writes one original news article per story with AI (any model on OpenRouter). Articles come out Rank Math-ready, with a branded featured image made on your own server and links to the sources.
 
 ## ⬇ Download
 
@@ -74,13 +74,13 @@ Running a football site? Pair it with the free **[Koora Dash](https://github.com
 
 ## 🌐 Need hosting?
 
-Koora AutoWriter runs on any WordPress site. No site yet? We use **Hostinger** for our own sites.
+KooraPress Plugin runs on any WordPress site. No site yet? We use **Hostinger** for our own sites.
 
 <a href="https://www.hostinger.com/nidacademy">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset=".github/images/hosting-dark.webp">
     <source media="(prefers-color-scheme: light)" srcset=".github/images/hosting-light.webp">
-    <img src=".github/images/hosting-light.webp" alt="Your football news site in 3 steps: choose a Hostinger plan, install WordPress, install Koora AutoWriter" width="100%">
+    <img src=".github/images/hosting-light.webp" alt="Your football news site in 3 steps: choose a Hostinger plan, install WordPress, install KooraPress Plugin" width="100%">
   </picture>
 </a>
 
@@ -93,7 +93,7 @@ Koora AutoWriter runs on any WordPress site. No site yet? We use **Hostinger** f
 3. **Claim your domain**, for example `yourfootballnews.com`, or connect one you already own.
 4. **Install WordPress.** When asked what you want to build, choose **WordPress** (a blog or news site); you can pick [Koora Dash](https://github.com/nidacademy/koora-dash) as the theme later. Already past this step? In hPanel go to **Websites → Add website → WordPress**.
 5. **Log in** at `yourdomain.com/wp-admin` once the domain and SSL are ready (a few minutes).
-6. **Install Koora AutoWriter** with the steps below, then add your OpenRouter key.
+6. **Install KooraPress Plugin** with the steps below, then add your OpenRouter key.
 
 </details>
 

@@ -40,8 +40,8 @@ class KAW_Plugin_Info {
 		$meta[] = sprintf(
 			'<a href="%s" class="thickbox open-plugin-details-modal" aria-label="%s" data-title="%s">%s</a>',
 			esc_url( $url ),
-			esc_attr__( 'More information about Koora AutoWriter', 'koora-autowriter' ),
-			esc_attr( 'Koora AutoWriter' ),
+			esc_attr__( 'More information about KooraPress Plugin', 'koora-autowriter' ),
+			esc_attr( 'KooraPress Plugin' ),
 			esc_html__( 'View details', 'koora-autowriter' )
 		);
 		return $meta;
@@ -55,7 +55,7 @@ class KAW_Plugin_Info {
 		$author = '<a href="' . esc_url( self::SITE ) . '">Nid Academy</a>';
 
 		return (object) array(
-			'name'           => 'Koora AutoWriter',
+			'name'           => 'KooraPress Plugin',
 			'slug'           => self::SLUG,
 			'version'        => KAW_VERSION,
 			'author'         => $author,
@@ -123,7 +123,7 @@ class KAW_Plugin_Info {
 	}
 
 	private static function description() {
-		return '<p><strong>Koora AutoWriter</strong> watches football RSS feeds, groups reports about the same story from different outlets, and writes one original news article per story with AI through OpenRouter. Developed by <a href="' . esc_url( self::SITE ) . '">Nid Academy</a>.</p>'
+		return '<p><strong>KooraPress Plugin</strong> watches football RSS feeds, groups reports about the same story from different outlets, and writes one original news article per story with AI through OpenRouter. Developed by <a href="' . esc_url( self::SITE ) . '">Nid Academy</a>.</p>'
 			. '<h3>How it works</h3><ol>'
 			. '<li><strong>Fetch:</strong> reads your RSS feeds every 30 minutes and filters out live blogs and non-football items.</li>'
 			. '<li><strong>Group and rank:</strong> merges reports about the same story and ranks them by freshness, number of sources and your boost keywords.</li>'
@@ -142,7 +142,7 @@ class KAW_Plugin_Info {
 	private static function installation() {
 		return '<ol>'
 			. '<li>Upload the <code>koora-autowriter</code> folder to <code>/wp-content/plugins/</code>, or upload the ZIP under <em>Plugins → Add New → Upload Plugin</em>.</li>'
-			. '<li>Activate <strong>Koora AutoWriter</strong> on the Plugins screen.</li>'
+			. '<li>Activate <strong>KooraPress Plugin</strong> on the Plugins screen.</li>'
 			. '<li>Open <strong>AutoWriter → Settings</strong>, paste your OpenRouter API key (from openrouter.ai/keys) and click <em>Load</em> to choose a model.</li>'
 			. '<li>Check your sources under <strong>AutoWriter → Feeds</strong>. Five football feeds are added by default.</li>'
 			. '<li>On the <strong>Dashboard</strong>, click <em>Write</em> on a story to create a test draft, then click <em>Turn on</em> to start automation.</li></ol>';
@@ -154,7 +154,7 @@ class KAW_Plugin_Info {
 			'Does it copy text or images from the sources?' => 'No. Articles are written in the AI\'s own words from the facts in the sources, and a check rejects any article that copies too much wording. Feed images are never used, because news photos are usually licensed from agencies.',
 			'Does it work with Rank Math?' => 'Yes. It fills every Rank Math field and follows Rank Math\'s tests. Rank Math calculates its own score number when you open a post in the editor.',
 			'Will it publish without my review?' => 'Only if you choose Publish mode. The default is Draft mode, so every article waits for your review.',
-			'Who develops this plugin?' => 'Koora AutoWriter is developed by <a href="' . esc_url( self::SITE ) . '">Nid Academy</a>.',
+			'Who develops this plugin?' => 'KooraPress Plugin is developed by <a href="' . esc_url( self::SITE ) . '">Nid Academy</a>.',
 		);
 		$html = '<dl>';
 		foreach ( $qa as $q => $a ) {
@@ -181,6 +181,6 @@ class KAW_Plugin_Info {
 	}
 
 	private static function reviews() {
-		return '<p>No reviews yet.</p><p>Using Koora AutoWriter? Share your feedback with <a href="' . esc_url( self::SITE ) . '" target="_blank" rel="noopener">Nid Academy</a>.</p>';
+		return '<p>No reviews yet.</p><p>Using KooraPress Plugin? Share your feedback with <a href="' . esc_url( self::SITE ) . '" target="_blank" rel="noopener">Nid Academy</a>.</p>';
 	}
 }

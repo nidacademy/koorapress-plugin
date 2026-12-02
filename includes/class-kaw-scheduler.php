@@ -22,7 +22,7 @@ class KAW_Scheduler {
 	public static function intervals( $s ) {
 		$s['kaw_fetch'] = array(
 			'interval' => max( 10, (int) KAW_Settings::get( 'fetch_interval' ) ) * MINUTE_IN_SECONDS,
-			'display'  => 'Koora AutoWriter fetch interval',
+			'display'  => 'KooraPress Plugin fetch interval',
 		);
 		$s['kaw_15min'] = array(
 			'interval' => 15 * MINUTE_IN_SECONDS,

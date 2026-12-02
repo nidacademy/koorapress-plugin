@@ -104,7 +104,7 @@ class KAW_Admin {
 	}
 
 	public static function menu() {
-		add_menu_page( 'Koora AutoWriter', 'AutoWriter', self::CAP, self::SLUG, array( __CLASS__, 'page_dashboard' ), 'dashicons-edit-page', 26 );
+		add_menu_page( 'KooraPress Plugin', 'AutoWriter', self::CAP, self::SLUG, array( __CLASS__, 'page_dashboard' ), 'dashicons-edit-page', 26 );
 		add_submenu_page( self::SLUG, 'Dashboard', 'Dashboard', self::CAP, self::SLUG, array( __CLASS__, 'page_dashboard' ) );
 		add_submenu_page( self::SLUG, 'Generate', 'Generate', self::CAP, self::SLUG . '-generate', array( __CLASS__, 'page_generate' ) );
 		add_submenu_page( self::SLUG, 'Automation', 'Automation', self::CAP, self::SLUG . '-automation', array( __CLASS__, 'page_automation' ) );
@@ -171,7 +171,7 @@ class KAW_Admin {
 		echo '</div></div>';
 
 		// Placeholder h1 keeps WP admin notices from jumping above the header.
-		echo '<h1 class="screen-reader-text">Koora AutoWriter</h1>';
+		echo '<h1 class="screen-reader-text">KooraPress Plugin</h1>';
 
 		echo '<nav class="kaw-tabs">';
 		foreach ( $tabs as $suffix => $t ) {

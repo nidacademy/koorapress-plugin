@@ -38,7 +38,7 @@ class KAW_Updater {
 				'timeout' => 10,
 				'headers' => array(
 					'Accept'     => 'application/vnd.github+json',
-					'User-Agent' => 'Koora AutoWriter updater',
+					'User-Agent' => 'KooraPress Plugin updater',
 				),
 			)
 		);

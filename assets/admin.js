@@ -1,4 +1,4 @@
-/* Koora AutoWriter admin: model pickers, image providers, Generate form, live Generation panel. */
+/* KooraPress Plugin admin: model pickers, image providers, Generate form, live Generation panel. */
 ( function () {
 	'use strict';
 

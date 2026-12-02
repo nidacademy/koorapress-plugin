@@ -31,7 +31,7 @@ class KAW_Extract {
 		$res  = wp_remote_get( $url, array(
 			'timeout'     => 15,
 			'redirection' => 3,
-			'user-agent'  => 'Mozilla/5.0 (compatible; KooraAutoWriter/' . KAW_VERSION . '; +' . home_url( '/' ) . ')',
+			'user-agent'  => 'Mozilla/5.0 (compatible; KooraPress/' . KAW_VERSION . '; +' . home_url( '/' ) . ')',
 		) );
 		$code = is_wp_error( $res ) ? 0 : (int) wp_remote_retrieve_response_code( $res );
 		$out  = array(

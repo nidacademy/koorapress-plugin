@@ -1,10 +1,10 @@
-=== Koora AutoWriter ===
+=== KooraPress Plugin ===
 Contributors: nidacademy
 Tags: football, soccer, rss, ai, autoblog
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.2.0
+Stable tag: 1.2.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -12,7 +12,7 @@ Turns football RSS feeds into original, Rank Math-optimized news articles with A
 
 == Description ==
 
-Koora AutoWriter watches football RSS feeds, groups reports about the same story, and writes one original article per story with AI through OpenRouter.
+KooraPress Plugin watches football RSS feeds, groups reports about the same story, and writes one original article per story with AI through OpenRouter.
 
 Developed by [Nid Academy](https://www.nidacademy.org).
 
@@ -47,7 +47,7 @@ No. News photos in feeds are usually licensed from agencies, so the plugin creat
 
 = Who develops this plugin? =
 
-Koora AutoWriter is developed by Nid Academy: https://www.nidacademy.org
+KooraPress Plugin is developed by Nid Academy: https://www.nidacademy.org
 
 == Screenshots ==
 
@@ -75,6 +75,9 @@ This plugin connects to these services:
 The writing method in the default prompts is adapted from claude-blog by Daniel Agrici (MIT, https://github.com/AgriciDaniel/claude-blog) and the FLOW prompt library (CC BY 4.0, https://github.com/AgriciDaniel/flow), rewritten for football news.
 
 == Changelog ==
+
+= 1.2.1 =
+* Renamed to KooraPress Plugin (formerly Koora AutoWriter). Folder, settings and updates are unchanged.
 
 = 1.2.0 =
 * Generate screen (one article from a keyword), Automation screen (schedule and feeds), global Settings, nine image providers with automatic failover, AI images in articles.

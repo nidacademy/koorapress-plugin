@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.1
+
+- The plugin is now named **KooraPress Plugin** (formerly Koora AutoWriter). Folder, slug, settings and updates are unchanged.
+
 ## 1.2.0
 
 - A reply that is cut off or unreadable is retried once with more room (and less thinking for reasoning models); if it still fails, the message says what to change. Failed articles show their cost.
