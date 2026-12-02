@@ -104,7 +104,7 @@ class KAW_Admin {
 	}
 
 	public static function menu() {
-		add_menu_page( 'KooraPress Plugin', 'AutoWriter', self::CAP, self::SLUG, array( __CLASS__, 'page_dashboard' ), 'dashicons-edit-page', 26 );
+		add_menu_page( 'KooraPress Plugin', 'KooraPress Plugin', self::CAP, self::SLUG, array( __CLASS__, 'page_dashboard' ), 'dashicons-edit-page', 26 );
 		add_submenu_page( self::SLUG, 'Dashboard', 'Dashboard', self::CAP, self::SLUG, array( __CLASS__, 'page_dashboard' ) );
 		add_submenu_page( self::SLUG, 'Generate', 'Generate', self::CAP, self::SLUG . '-generate', array( __CLASS__, 'page_generate' ) );
 		add_submenu_page( self::SLUG, 'Automation', 'Automation', self::CAP, self::SLUG . '-automation', array( __CLASS__, 'page_automation' ) );
@@ -159,7 +159,7 @@ class KAW_Admin {
 
 		$model = preg_replace( '#^[^/]+/#', '', (string) $s['model'] );
 		echo '<div class="kaw-app">';
-		echo '<div class="kaw-header"><div class="kaw-brand"><div class="kaw-logo">' . self::icon( 'edit-page' ) . '</div><div><h1>AutoWriter</h1><p>'
+		echo '<div class="kaw-header"><div class="kaw-brand"><div class="kaw-logo">' . self::icon( 'edit-page' ) . '</div><div><h1>KooraPress Plugin</h1><p>'
 			. '<span>' . esc_html( $model ) . '</span>'
 			. '<span>' . esc_html( KAW_Lang::is_ar() ? 'Arabic articles' : 'English articles' ) . '</span>'
 			. '</p></div></div>';
@@ -366,7 +366,7 @@ class KAW_Admin {
 
 			case 'sched_move':
 				$pid = (int) ( $_POST['post_id'] ?? 0 );
-				$r   = KAW_Schedule::is_ours( $pid ) ? KAW_Schedule::move( $pid, sanitize_text_field( wp_unslash( $_POST['when'] ?? '' ) ) ) : new WP_Error( 'kaw', 'Not an AutoWriter post.' );
+				$r   = KAW_Schedule::is_ours( $pid ) ? KAW_Schedule::move( $pid, sanitize_text_field( wp_unslash( $_POST['when'] ?? '' ) ) ) : new WP_Error( 'kaw', 'Not an KooraPress Plugin post.' );
 				$msg  = is_wp_error( $r ) ? $r->get_error_message() : 'Moved to ' . get_the_date( 'D j M, H:i', $pid ) . '.';
 				$type = is_wp_error( $r ) ? 'error' : 'success';
 				break;
@@ -449,7 +449,7 @@ class KAW_Admin {
 				}
 				$r   = KAW_DB::reset( ! empty( $_POST['keep_key'] ), ! empty( $_POST['trash_drafts'] ) );
 				$msg = sprintf(
-					'AutoWriter was reset: %d fetched items and %d log entries cleared, settings and feeds restored to defaults%s%s.',
+					'KooraPress Plugin was reset: %d fetched items and %d log entries cleared, settings and feeds restored to defaults%s%s.',
 					$r['items'],
 					$r['logs'],
 					$r['kept_key'] ? ', API key kept' : ', API key removed',
@@ -1150,7 +1150,7 @@ class KAW_Admin {
 
 		echo '<div class="kaw-grid"><div>';
 		$posts = KAW_Schedule::upcoming();
-		self::panel_open( 'Upcoming posts', 'clock', count( $posts ) . ' scheduled AutoWriter posts' );
+		self::panel_open( 'Upcoming posts', 'clock', count( $posts ) . ' scheduled KooraPress Plugin posts' );
 		echo '<div class="kaw-panel-body is-flush">';
 		if ( ! $posts ) {
 			self::empty_state( 'calendar-alt', 'Nothing scheduled', 'Posts appear here when an automation uses “After writing: Schedule”.' );
@@ -1163,7 +1163,7 @@ class KAW_Admin {
 				$profile = (string) get_post_meta( $p->ID, '_kaw_profile', true );
 				echo '<tr><td class="kaw-time"><strong>' . esc_html( get_date_from_gmt( $p->post_date_gmt, 'D j M' ) ) . '</strong><br>' . esc_html( get_date_from_gmt( $p->post_date_gmt, 'H:i' ) )
 					. ( $late ? ' <span class="kaw-badge is-red">Missed</span>' : '<div class="kaw-sub">in ' . esc_html( human_time_diff( $ts ) ) . '</div>' ) . '</td>';
-				echo '<td><a class="kaw-title" dir="auto" href="' . esc_url( get_edit_post_link( $p->ID ) ) . '">' . esc_html( $p->post_title ) . '</a><div class="kaw-sub">' . esc_html( $labels[ $profile ] ?? 'AutoWriter' ) . '</div>';
+				echo '<td><a class="kaw-title" dir="auto" href="' . esc_url( get_edit_post_link( $p->ID ) ) . '">' . esc_html( $p->post_title ) . '</a><div class="kaw-sub">' . esc_html( $labels[ $profile ] ?? 'KooraPress Plugin' ) . '</div>';
 				echo '<details class="kaw-move"><summary>Move</summary><form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '"><input type="hidden" name="action" value="kaw_action"><input type="hidden" name="do" value="sched_move"><input type="hidden" name="post_id" value="' . (int) $p->ID . '">';
 				wp_nonce_field( 'kaw_sched_move' );
 				echo '<input type="datetime-local" name="when" required value="' . esc_attr( get_date_from_gmt( $p->post_date_gmt, 'Y-m-d\TH:i' ) ) . '"><button type="submit" class="kaw-btn is-sm">Save time</button></form></details></td>';
@@ -1178,7 +1178,7 @@ class KAW_Admin {
 
 		self::panel_open( 'Publishing health', 'heart', 'WordPress publishes scheduled posts with its own timer (WP-Cron)' );
 		echo '<div class="kaw-panel-body is-flush">';
-		self::field( 'Missed posts', $h['missed'] ? '<span class="kaw-badge is-red">' . (int) $h['missed'] . ' missed</span>' : '<span class="kaw-badge is-green">None</span>', 'AutoWriter publishes missed posts automatically when you open the admin or at its next check.' );
+		self::field( 'Missed posts', $h['missed'] ? '<span class="kaw-badge is-red">' . (int) $h['missed'] . ' missed</span>' : '<span class="kaw-badge is-green">None</span>', 'KooraPress Plugin publishes missed posts automatically when you open the admin or at its next check.' );
 		self::field( 'Last automation check', $h['last_tick'] ? esc_html( human_time_diff( $h['last_tick'] ) ) . ' ago' . ( $h['late'] ? ' <span class="kaw-badge is-amber">Late</span>' : '' ) : '<span class="kaw-badge">Not yet</span>', 'Runs every 15 minutes when WordPress\'s timer is working.' );
 		self::field( 'WP-Cron', $h['wp_cron_off'] ? '<span class="kaw-badge is-blue">Run by a server cron job</span>' : '<span class="kaw-badge is-amber">Runs only when someone visits</span>', $h['wp_cron_off'] ? 'DISABLE_WP_CRON is set: make sure the server cron job below exists.' : 'With page caching, visits may not trigger it. A server cron job makes publishing exact.' );
 		self::field( 'Server cron job', '<code class="kaw-code-block">' . esc_html( $h['command'] ) . '</code>', 'Hostinger: hPanel → Advanced → Cron Jobs → run this command every 5 minutes.' );
@@ -1536,8 +1536,8 @@ class KAW_Admin {
 	}
 
 	private static function reset_panel() {
-		self::panel_open( 'Reset plugin', 'warning', 'Start fresh, as if AutoWriter was just installed' );
-		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" onsubmit="return confirm(\'Reset AutoWriter to defaults? This cannot be undone.\');">';
+		self::panel_open( 'Reset plugin', 'warning', 'Start fresh, as if KooraPress Plugin was just installed' );
+		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" onsubmit="return confirm(\'Reset KooraPress Plugin to defaults? This cannot be undone.\');">';
 		echo '<input type="hidden" name="action" value="kaw_action"><input type="hidden" name="do" value="reset">';
 		wp_nonce_field( 'kaw_reset' );
 		echo '<div class="kaw-panel-body kaw-reset">';
@@ -1546,9 +1546,9 @@ class KAW_Admin {
 			. '<li>All settings, back to defaults (automation off, Draft mode, only Pollinations on)</li><li>Your feed list, back to the 5 default feeds</li><li>Caches (model list, source pages, image provider status)</li></ul></div>'
 			. '<div><p class="kaw-title">This keeps</p><ul><li>All published posts and their images</li><li>Your backgrounds and the plugin itself</li></ul></div></div>';
 		echo self::switch_html( 'keep_key', true, 'Keep my API keys (OpenRouter and image providers)' ) . '<br>';
-		echo self::switch_html( 'trash_drafts', false, 'Also move unpublished AutoWriter drafts to the Trash (restorable from Posts → Trash)' );
+		echo self::switch_html( 'trash_drafts', false, 'Also move unpublished KooraPress Plugin drafts to the Trash (restorable from Posts → Trash)' );
 		echo '<div class="kaw-reset-confirm"><input type="text" name="confirm" autocomplete="off" placeholder="Type RESET to confirm" aria-label="Type RESET to confirm">'
-			. '<button type="submit" class="kaw-btn is-danger-solid">' . self::icon( 'image-rotate' ) . 'Reset AutoWriter</button></div>';
+			. '<button type="submit" class="kaw-btn is-danger-solid">' . self::icon( 'image-rotate' ) . 'Reset KooraPress Plugin</button></div>';
 		echo '</div></form></section>';
 	}
 

@@ -143,8 +143,8 @@ class KAW_Plugin_Info {
 		return '<ol>'
 			. '<li>Upload the <code>koora-autowriter</code> folder to <code>/wp-content/plugins/</code>, or upload the ZIP under <em>Plugins → Add New → Upload Plugin</em>.</li>'
 			. '<li>Activate <strong>KooraPress Plugin</strong> on the Plugins screen.</li>'
-			. '<li>Open <strong>AutoWriter → Settings</strong>, paste your OpenRouter API key (from openrouter.ai/keys) and click <em>Load</em> to choose a model.</li>'
-			. '<li>Check your sources under <strong>AutoWriter → Feeds</strong>. Five football feeds are added by default.</li>'
+			. '<li>Open <strong>KooraPress Plugin → Settings</strong>, paste your OpenRouter API key (from openrouter.ai/keys) and click <em>Load</em> to choose a model.</li>'
+			. '<li>Check your sources under <strong>KooraPress Plugin → Feeds</strong>. Five football feeds are added by default.</li>'
 			. '<li>On the <strong>Dashboard</strong>, click <em>Write</em> on a story to create a test draft, then click <em>Turn on</em> to start automation.</li></ol>';
 	}
 

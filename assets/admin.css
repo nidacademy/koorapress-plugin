@@ -434,7 +434,7 @@ body.kaw-page #wpfooter a { color: #5d6570; }
 	.kaw-review dl { grid-template-columns: 1fr; }
 }
 
-/* Dropdown arrow on every AutoWriter select (our background rule hid WordPress's arrow). */
+/* Dropdown arrow on every KooraPress Plugin select (our background rule hid WordPress's arrow). */
 .kaw-app select {
 	-webkit-appearance: none;
 	appearance: none;

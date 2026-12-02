@@ -3,7 +3,7 @@ defined( 'ABSPATH' ) || exit;
 
 /**
  * Publishing schedule: a weekly plan of publishing times per automation, the
- * list of upcoming AutoWriter posts, and a catch-up for posts WordPress missed.
+ * list of upcoming KooraPress Plugin posts, and a catch-up for posts WordPress missed.
  */
 class KAW_Schedule {
 
@@ -148,7 +148,7 @@ class KAW_Schedule {
 
 	/**
 	 * Next time in the plan (site timezone) at least 15 minutes away and not taken
-	 * by another scheduled AutoWriter post. Days without times are skipped.
+	 * by another scheduled KooraPress Plugin post. Days without times are skipped.
 	 *
 	 * @return int Timestamp.
 	 */
@@ -169,7 +169,7 @@ class KAW_Schedule {
 		return $min; // Every slot for three months is taken: publish soon instead.
 	}
 
-	/** Local "Y-m-d H:i" of every scheduled AutoWriter post. */
+	/** Local "Y-m-d H:i" of every scheduled KooraPress Plugin post. */
 	private static function taken() {
 		return wp_list_pluck( self::taken_rows(), 'slot' );
 	}
@@ -181,7 +181,7 @@ class KAW_Schedule {
 		);
 	}
 
-	/** Scheduled AutoWriter posts, soonest first. @return WP_Post[] */
+	/** Scheduled KooraPress Plugin posts, soonest first. @return WP_Post[] */
 	public static function upcoming( $limit = 60 ) {
 		return get_posts( array(
 			'post_type'   => 'post',
@@ -193,7 +193,7 @@ class KAW_Schedule {
 		) );
 	}
 
-	/** Scheduled AutoWriter posts whose time has passed (WordPress did not publish them). @return int[] */
+	/** Scheduled KooraPress Plugin posts whose time has passed (WordPress did not publish them). @return int[] */
 	public static function missed() {
 		global $wpdb;
 		return array_map( 'intval', (array) $wpdb->get_col( $wpdb->prepare(

@@ -84,7 +84,7 @@ class KAW_DB {
 	 * restore default settings and feeds. Published posts are never touched.
 	 *
 	 * @param bool $keep_key     Keep the stored OpenRouter API key.
-	 * @param bool $trash_drafts Move unpublished AutoWriter drafts to the Trash (restorable).
+	 * @param bool $trash_drafts Move unpublished KooraPress Plugin drafts to the Trash (restorable).
 	 * @return array Summary of what was reset.
 	 */
 	public static function reset( $keep_key = true, $trash_drafts = false ) {

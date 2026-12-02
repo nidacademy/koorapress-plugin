@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.3
+
+- The admin menu, screen titles and messages say KooraPress Plugin instead of AutoWriter.
+
 ## 1.2.2
 
 - The GitHub repository is now `nidacademy/koorapress-plugin`; updates come from there. The README recommends the KooraPress Theme.

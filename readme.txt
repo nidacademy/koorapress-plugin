@@ -4,7 +4,7 @@ Tags: football, soccer, rss, ai, autoblog
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.2.2
+Stable tag: 1.2.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -32,8 +32,8 @@ Developed by [Nid Academy](https://www.nidacademy.org).
 
 1. Upload the `koora-autowriter` folder to `/wp-content/plugins/`, or upload the ZIP under Plugins → Add New.
 2. Activate the plugin.
-3. Go to AutoWriter → Settings, add your OpenRouter API key and choose a model.
-4. Review the feeds under AutoWriter → Feeds, then turn automation on from the dashboard.
+3. Go to KooraPress Plugin → Settings, add your OpenRouter API key and choose a model.
+4. Review the feeds under KooraPress Plugin → Feeds, then turn automation on from the dashboard.
 
 == Frequently Asked Questions ==
 
@@ -75,6 +75,9 @@ This plugin connects to these services:
 The writing method in the default prompts is adapted from claude-blog by Daniel Agrici (MIT, https://github.com/AgriciDaniel/claude-blog) and the FLOW prompt library (CC BY 4.0, https://github.com/AgriciDaniel/flow), rewritten for football news.
 
 == Changelog ==
+
+= 1.2.3 =
+* Menu and screens are named KooraPress Plugin.
 
 = 1.2.2 =
 * Updates now come from the renamed GitHub repository nidacademy/koorapress-plugin.

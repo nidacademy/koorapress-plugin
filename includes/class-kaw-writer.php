@@ -733,14 +733,14 @@ class KAW_Writer {
 	}
 
 	/**
-	 * Run the repair pass on an existing AutoWriter post (e.g. drafts made before it existed).
+	 * Run the repair pass on an existing KooraPress Plugin post (e.g. drafts made before it existed).
 	 *
 	 * @return array|WP_Error { before, after } Rank Math check counts.
 	 */
 	public static function repair_post( $post_id ) {
 		$post = get_post( $post_id );
 		if ( ! $post || ! get_post_meta( $post_id, '_kaw_generated', true ) ) {
-			return new WP_Error( 'kaw_repair', 'Not an AutoWriter post.' );
+			return new WP_Error( 'kaw_repair', 'Not an KooraPress Plugin post.' );
 		}
 		$s      = KAW_Settings::all();
 		$before = KAW_SEO::checks( $post_id );

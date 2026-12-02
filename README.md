@@ -102,9 +102,9 @@ KooraPress Plugin runs on any WordPress site. No site yet? We use **Hostinger** 
 ## 🛠 Install
 
 1. Download **koora-autowriter.zip** and upload it in **Plugins → Add New → Upload Plugin**, then activate it.
-2. Create an API key at [openrouter.ai/keys](https://openrouter.ai/keys) and add it in **AutoWriter → Settings** (or define `KAW_OPENROUTER_KEY` in `wp-config.php`).
+2. Create an API key at [openrouter.ai/keys](https://openrouter.ai/keys) and add it in **KooraPress Plugin → Settings** (or define `KAW_OPENROUTER_KEY` in `wp-config.php`).
 3. Pick a model, the publishing mode (start with **Draft**) and your daily limit and budget.
-4. Check the feeds in **AutoWriter → Feeds**, then click **Turn on** on the dashboard.
+4. Check the feeds in **KooraPress Plugin → Feeds**, then click **Turn on** on the dashboard.
 
 AI writing is billed by OpenRouter per article, depending on the model. Featured images are free (made on your server). Rank Math SEO is recommended.
 
