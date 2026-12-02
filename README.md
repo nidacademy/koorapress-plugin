@@ -34,7 +34,7 @@
 
 **[Download koora-autowriter.zip](https://github.com/nidacademy/koorapress-plugin/releases/latest/download/koora-autowriter.zip)** (latest release), then upload it in **Plugins → Add New → Upload Plugin**.
 
-Running a football site? Pair it with the **[KooraPress Theme and KooraPress Core](https://github.com/nidacademy/koorapress)**.
+Running a football site? Pair it with the **[KooraPress Theme and KooraPress Core](https://github.com/nidacademy/koorapress-theme)**.
 
 ## 📸 Screenshots
 
@@ -91,7 +91,7 @@ KooraPress Plugin runs on any WordPress site. No site yet? We use **Hostinger** 
 1. **Choose a plan.** Open [Hostinger](https://www.hostinger.com/nidacademy) and pick a **WordPress hosting** plan. *Premium* is enough to start a news site.
 2. **Create your account and pay.** 12 or 24 months gives the lowest monthly price.
 3. **Claim your domain**, for example `yourfootballnews.com`, or connect one you already own.
-4. **Install WordPress.** When asked what you want to build, choose **WordPress** (a blog or news site); you can install the [KooraPress Theme](https://github.com/nidacademy/koorapress) later. Already past this step? In hPanel go to **Websites → Add website → WordPress**.
+4. **Install WordPress.** When asked what you want to build, choose **WordPress** (a blog or news site); you can install the [KooraPress Theme](https://github.com/nidacademy/koorapress-theme) later. Already past this step? In hPanel go to **Websites → Add website → WordPress**.
 5. **Log in** at `yourdomain.com/wp-admin` once the domain and SSL are ready (a few minutes).
 6. **Install KooraPress Plugin** with the steps below, then add your OpenRouter key.
 
@@ -114,7 +114,7 @@ The plugin checks this repository for new releases. When there is a new version,
 
 ## 🤝 Works well with
 
-- **[KooraPress Theme and KooraPress Core](https://github.com/nidacademy/koorapress)**: an Arabic football theme with ready, fully editable designs, live scores, tables, leagues and teams.
+- **[KooraPress Theme and KooraPress Core](https://github.com/nidacademy/koorapress-theme)**: an Arabic football theme with ready, fully editable designs, live scores, tables, leagues and teams.
 - **Rank Math SEO**: the plugin fills in and checks Rank Math's fields.
 
 ## 🔐 Privacy
