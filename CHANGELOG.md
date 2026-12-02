@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.2
+
+- The GitHub repository is now `nidacademy/koorapress-plugin`; updates come from there. The README recommends the KooraPress Theme.
+
 ## 1.2.1
 
 - The plugin is now named **KooraPress Plugin** (formerly Koora AutoWriter). Folder, slug, settings and updates are unchanged.

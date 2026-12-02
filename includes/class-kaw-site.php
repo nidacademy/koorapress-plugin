@@ -4,7 +4,7 @@ defined( 'ABSPATH' ) || exit;
 /**
  * What the plugin knows about the site it writes for: the Arabic names it already
  * uses (glossary), and its league, team and section pages (internal links).
- * Works with the Koora Dash / Kora Arabs theme (ka_competition and ka_team post types)
+ * Works with the KooraPress Theme / KooraPress Core (ka_competition and ka_team post types)
  * and falls back to plain pages on any other theme. Every list can be changed with a filter.
  */
 class KAW_Site {

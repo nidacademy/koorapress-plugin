@@ -4,7 +4,7 @@ Tags: football, soccer, rss, ai, autoblog
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.2.1
+Stable tag: 1.2.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -68,13 +68,16 @@ This plugin connects to these services:
 * **The RSS feeds you add** (default: BBC Sport, The Guardian, ESPN, Sky Sports, 90min): feeds and the linked article pages are downloaded to read the story.
 * **Image providers you turn on** (Pollinations.ai, Pexels, Cloudflare Workers AI, Google Gemini, fal.ai, Replicate, Runware, kie.ai, ModelScope): the image prompt or search words and your key for that provider are sent when an image is made. Only Pollinations.ai is on by default.
 * **Bing News** (https://www.bing.com/news): the keyword is searched when you use Generate with "Latest news".
-* **GitHub** (https://github.com/nidacademy/koora-autowriter): checks for new releases for automatic updates. No site data is sent.
+* **GitHub** (https://github.com/nidacademy/koorapress-plugin): checks for new releases for automatic updates. No site data is sent.
 
 == Credits ==
 
 The writing method in the default prompts is adapted from claude-blog by Daniel Agrici (MIT, https://github.com/AgriciDaniel/claude-blog) and the FLOW prompt library (CC BY 4.0, https://github.com/AgriciDaniel/flow), rewritten for football news.
 
 == Changelog ==
+
+= 1.2.2 =
+* Updates now come from the renamed GitHub repository nidacademy/koorapress-plugin.
 
 = 1.2.1 =
 * Renamed to KooraPress Plugin (formerly Koora AutoWriter). Folder, settings and updates are unchanged.
