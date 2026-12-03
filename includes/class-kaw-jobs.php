@@ -1,6 +1,9 @@
 <?php
 defined( 'ABSPATH' ) || exit;
 
+/** Thrown to stop a job here and continue it in a new request (see KAW_Jobs::hop()). */
+class KAW_Continue extends Exception {}
+
 /**
  * Background generation queue. "Write" buttons add a job and return at once;
  * a WP-Cron worker writes the articles one at a time, so closing the page
@@ -11,10 +14,16 @@ class KAW_Jobs {
 	const HOOK      = 'kaw_run_jobs';
 	const LOCK      = 'kaw_job_lock';
 	const STALE_MIN = 20;  // A running job older than this is treated as dead (image providers can be slow).
-	const BUDGET_S  = 240; // Max seconds one worker run spends before handing over.
+	const REQUEST_S = 100; // Seconds of work per request: the host stops a request after about 120.
+	const MAX_HOPS  = 6;   // Requests one article may continue over.
+	const BEAT      = 'kaw_job_beat';
+	const SILENT_S  = 240; // A running job with no sign of life for this long is treated as stopped.
 
 	/** Job id being processed in this request (for step updates). */
 	private static $current = 0;
+
+	/** True while the worker starts the next request itself. */
+	private static $handing_over = false;
 
 	public static function table() {
 		global $wpdb;
@@ -89,6 +98,11 @@ class KAW_Jobs {
 		if ( ! wp_next_scheduled( self::HOOK ) ) {
 			wp_schedule_single_event( time(), self::HOOK );
 		}
+		if ( wp_doing_cron() && self::$handing_over ) {
+			// This cron run holds WP-Cron's lock for up to a minute, which would delay the
+			// hand-over. WP-Cron checks its lock before each event, so this run stops cleanly.
+			delete_transient( 'doing_cron' );
+		}
 		if ( function_exists( 'spawn_cron' ) ) {
 			spawn_cron();
 		}
@@ -106,21 +120,22 @@ class KAW_Jobs {
 		if ( function_exists( 'set_time_limit' ) ) {
 			@set_time_limit( 300 );
 		}
-		$start = time();
+		register_shutdown_function( array( __CLASS__, 'on_shutdown' ) );
 		try {
 			self::fail_stale();
-			while ( time() - $start < self::BUDGET_S ) {
-				$job = self::next_queued();
-				if ( ! $job ) {
-					break;
-				}
+			// One job per request: the host stops a request after about two minutes,
+			// so the next job (or the rest of this one) gets a fresh request.
+			$job = self::next_queued();
+			if ( $job ) {
 				self::process( $job );
 			}
 		} finally {
 			delete_transient( self::LOCK );
 		}
 		if ( self::next_queued() ) {
+			self::$handing_over = true;
 			self::kick(); // Hand the rest to a fresh request.
+			self::$handing_over = false;
 		}
 	}
 
@@ -133,6 +148,12 @@ class KAW_Jobs {
 		global $wpdb;
 		$wpdb->update( self::table(), array( 'status' => 'running', 'started_at' => current_time( 'mysql', true ), 'step' => 'Starting' ), array( 'id' => $job->id ) );
 		self::$current = (int) $job->id;
+		delete_option( self::BEAT );
+		self::beat();
+		$begun = (int) ( $_SERVER['REQUEST_TIME'] ?? 0 );
+		$begun = ( $begun > time() - 60 && $begun <= time() ) ? $begun : time();
+		KAW_AI::set_deadline( $begun + self::REQUEST_S );
+		KAW_AI::set_skip( (array) ( self::state()['tried'] ?? array() ) );
 
 		$ids = self::ids( $job->item_ids );
 		try {
@@ -148,6 +169,12 @@ class KAW_Jobs {
 				}
 				$r = KAW_Writer::write_story( $story );
 			}
+		} catch ( KAW_Continue $c ) {
+			// Saved its progress; the next request picks it up (it stays first in the queue).
+			$wpdb->update( self::table(), array( 'status' => 'queued', 'step' => mb_substr( $c->getMessage(), 0, 190 ) ), array( 'id' => $job->id ) );
+			self::$current = 0;
+			KAW_AI::set_deadline( 0 );
+			return;
 		} catch ( \Throwable $e ) {
 			$r = new WP_Error( 'kaw_job', 'Unexpected error: ' . $e->getMessage() );
 		}
@@ -161,10 +188,92 @@ class KAW_Jobs {
 			self::finish( $job->id, 'done', '', (int) $r['post_id'], (float) ( $r['usage']['cost'] ?? 0 ) );
 		}
 		self::$current = 0;
+		KAW_AI::set_deadline( 0 );
+	}
+
+	/** What earlier requests of the running job saved (empty when it starts fresh, or outside a job). */
+	public static function state() {
+		return self::$current ? (array) get_option( 'kaw_job_state_' . self::$current, array() ) : array();
+	}
+
+	/** Whether the running job may still continue in a new request. */
+	public static function can_hop() {
+		$st = self::state();
+		return self::$current && (int) ( $st['hops'] ?? 0 ) < self::MAX_HOPS;
+	}
+
+	/** Continue in a new request when fewer than $need seconds are left in this one. */
+	public static function checkpoint( array $state, $need, $label ) {
+		if ( self::$current && KAW_AI::time_left() < $need ) {
+			self::hop( $state, $label );
+		}
+	}
+
+	/**
+	 * Save $state and stop this request's work on the job; the job is queued again and the
+	 * next request resumes from $state. Does nothing once the job has used MAX_HOPS requests.
+	 *
+	 * @throws KAW_Continue
+	 */
+	public static function hop( array $state, $label ) {
+		if ( ! self::can_hop() ) {
+			return;
+		}
+		$state['hops']  = (int) ( self::state()['hops'] ?? 0 ) + 1;
+		$state['tried'] = KAW_AI::tried();
+		update_option( 'kaw_job_state_' . self::$current, $state, false );
+		KAW_Logger::info( 'job', sprintf( 'Job %d: %s (request %d).', self::$current, $label, $state['hops'] + 1 ) );
+		throw new KAW_Continue( $label );
+	}
+
+	/** Record that the worker is alive (each step and each AI call). */
+	public static function beat() {
+		if ( self::$current ) {
+			$b = get_option( self::BEAT );
+			if ( ! is_array( $b ) || (int) ( $b['id'] ?? 0 ) !== self::$current ) {
+				$b = array( 'id' => self::$current, 'start' => time() );
+			}
+			$b['at'] = time();
+			update_option( self::BEAT, $b, false );
+		}
+	}
+
+	/** PHP stopped this request (a time limit or a fatal error) while a job was running. */
+	public static function on_shutdown() {
+		if ( ! self::$current ) {
+			return;
+		}
+		global $wpdb;
+		$id   = self::$current;
+		$b    = get_option( self::BEAT );
+		$secs = is_array( $b ) && (int) ( $b['id'] ?? 0 ) === $id ? time() - (int) $b['start'] : 0;
+		$err  = error_get_last();
+		$slow = KAW_AI::active();
+		if ( $slow ) {
+			KAW_AI::cool_down( $slow ); // Do not wait on the same model again.
+		}
+		if ( self::can_hop() ) {
+			// Continue from the last saved step in a new request.
+			$st          = self::state();
+			$st['hops']  = (int) ( $st['hops'] ?? 0 ) + 1;
+			$st['tried'] = KAW_AI::tried();
+			update_option( 'kaw_job_state_' . $id, $st, false );
+			KAW_Logger::info( 'job', sprintf( 'Job %d: the server stopped the request after %d seconds%s; continuing in a new request.', $id, $secs, $slow ? ' (waiting on ' . $slow . ')' : '' ) );
+			$wpdb->update( self::table(), array( 'status' => 'queued', 'step' => 'Continuing in a new request' ), array( 'id' => $id ) );
+		} else {
+			self::finish( $id, 'failed', sprintf( 'The server stopped the background worker after %d seconds%s.', $secs, $err ? ': ' . $err['message'] : '' ) );
+		}
+		self::$current = 0;
+		delete_transient( self::LOCK );
+		if ( self::next_queued() ) {
+			self::$handing_over = true;
+			self::kick();
+		}
 	}
 
 	private static function finish( $id, $status, $message = '', $post_id = 0, $cost = 0.0 ) {
 		global $wpdb;
+		delete_option( 'kaw_job_state_' . (int) $id );
 		self::keyword_done( $id, $status, $post_id, $message );
 		$wpdb->update( self::table(), array(
 			'status'      => $status,
@@ -181,6 +290,7 @@ class KAW_Jobs {
 		global $wpdb;
 		if ( self::$current ) {
 			$wpdb->update( self::table(), array( 'step' => mb_substr( $text, 0, 190 ) ), array( 'id' => self::$current ) );
+			self::beat();
 		}
 	}
 
@@ -215,6 +325,18 @@ class KAW_Jobs {
 			self::release_items( explode( ',', $j->item_ids ) );
 			self::finish( $j->id, 'failed', 'Timed out: the background worker stopped before finishing.' );
 		}
+		// The host can stop a long request without a trace: a running job that has shown no
+		// sign of life for SILENT_S is failed at once, and its lock freed for the next job.
+		$b = get_option( self::BEAT );
+		if ( is_array( $b ) && time() - (int) ( $b['at'] ?? 0 ) > self::SILENT_S ) {
+			$job = self::get( (int) ( $b['id'] ?? 0 ) );
+			if ( $job && 'running' === $job->status ) {
+				self::release_items( self::ids( $job->item_ids ) );
+				self::finish( $job->id, 'failed', sprintf( 'The server stopped the background worker after about %d seconds, before the article was saved. Try again; with free models choose a shorter article or a faster model.', max( 0, (int) $b['at'] - (int) $b['start'] ) ) );
+				delete_transient( self::LOCK );
+			}
+			delete_option( self::BEAT );
+		}
 	}
 
 	public static function cancel( $id ) {
@@ -246,6 +368,7 @@ class KAW_Jobs {
 			self::keyword_done( $id, 'cancelled', 0, '' );
 		}
 		$wpdb->delete( self::table(), array( 'id' => (int) $id ) );
+		delete_option( 'kaw_job_state_' . (int) $id );
 		return true;
 	}
 

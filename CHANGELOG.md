@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.4.0
+
+- **Arabic voice: beIN SPORTS news desk**, picked per article (Generate → Article → Arabic voice) and per automation (Fetch feeds and Bulk keywords → Article → Arabic voice). An Arabic wire-service voice modelled on beIN SPORTS Arabic: a one-sentence lead with who, what, competition, score and day; short paragraphs that open with «و» and a past-tense verb; people introduced with nationality, position and full name, then varied descriptors; goals in order with minutes; the table line and the round's other results; long direct quotes with «قال / أضاف / تابع / ختم»; double month names (كانون الأول/ديسمبر). Edit it on the Prompts screen ("Arabic voice: beIN SPORTS news desk"). The facts, Rank Math, link and length rules still apply.
+
+## 1.3.1
+
+- **Articles continue over several background requests.** This host stops a background request after about 120 seconds, which lost whole articles written with slow free models. Each request now works for at most 100 seconds; the article saves its progress (sources found, text written, post saved) and the next request carries on from there. A request stopped by the server anyway continues from the last saved step, and the model it was waiting on is paused. At most 6 requests per article.
+- The switcher remembers the models earlier requests of the same article tried, so it never repeats one and "Free models first, then paid" still reaches the paid models. When every model is paused, the one paused longest ago is tried first.
+- One job per request; the worker starts the next request itself, without waiting for WP-Cron's one-minute lock.
+- **Free models:** 90 seconds per reply at most. When a model runs out of time, the next request starts with the next model.
+- With a free model, an article that is already long enough is not rewritten a second time to make it longer; only the SEO title is fixed, with a short request. An article too short to pass is still lengthened.
+- The copied-paragraph rewrite is skipped when there is no time left, with a log entry to check the article.
+- A job whose worker stopped without a trace is reported as failed after 4 minutes of silence (was 20 minutes), and the queue moves on.
+
+## 1.3.0
+
+- **Model switcher** (Settings → Model switcher). Text: Off, Free models, Paid models, or Free models first, then paid. The chosen model is tried first; when it fails (an error, an empty or cut-off reply, or unreadable JSON after its retry), the next model is tried, up to "Models per article". Free models are OpenRouter's current free list (models that can answer in JSON first), after any you pin; paid models come from your own ordered list, skipping any above the price limit (per 1M output tokens) or no longer on OpenRouter. A failed model is paused for a while. Free models are asked to think less so they leave room for the answer. Routers (`openrouter/free`, `openrouter/auto`) are replaced by real model IDs while switching. The length and rewrite passes use the model that wrote the article.
+- Images: the same four modes. Only free (Pollinations, Pexels, Cloudflare, ModelScope) or only paid providers are used, and every model of a provider is tried before the next provider.
+- Fix: an empty reply that was cut off (a reasoning model that spent its whole budget thinking) was reported as an error at once; it is now retried with twice the room and less thinking.
+
 ## 1.2.3
 
 - The admin menu, screen titles and messages say KooraPress Plugin instead of AutoWriter.

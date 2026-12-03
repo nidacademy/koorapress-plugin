@@ -137,6 +137,7 @@ class KAW_Writer {
 				'min_words'    => (int) $s['kw_min_words'],
 				'publish_mode' => $s['kw_publish_mode'],
 				'credits'      => (int) $s['kw_credits'],
+				'voice'        => $s['kw_voice'],
 			);
 		} elseif ( 'manual' === $profile ) {
 			$def = array(
@@ -151,6 +152,7 @@ class KAW_Writer {
 				'min_words'    => 650,
 				'publish_mode' => 'draft',
 				'credits'      => 0,
+				'voice'        => 'default',
 			);
 		} else {
 			$def = array(
@@ -165,6 +167,7 @@ class KAW_Writer {
 				'min_words'    => (int) $s['min_words'],
 				'publish_mode' => $s['publish_mode'],
 				'credits'      => (int) $s['append_credits'],
+				'voice'        => $s['auto_voice'],
 			);
 		}
 		$o = wp_parse_args( array_filter( $opts, function ( $v ) {
@@ -190,7 +193,11 @@ class KAW_Writer {
 		if ( (float) $s['monthly_budget'] > 0 && KAW_Logger::month_cost() >= (float) $s['monthly_budget'] ) {
 			return new WP_Error( 'kaw_budget', 'Monthly budget reached.' );
 		}
-		$opts            = KAW_Generate::options( $payload );
+		$opts  = KAW_Generate::options( $payload );
+		$state = KAW_Jobs::state();
+		if ( ! empty( $state['story'] ) ) {
+			return self::write_story( $state['story'], $opts ); // Continuing: the sources were found already.
+		}
 		KAW_Lang::$force = $opts['language'];
 		try {
 			$story = KAW_Generate::story( $payload );
@@ -201,6 +208,8 @@ class KAW_Writer {
 			KAW_Logger::error( 'generate', $story->get_error_message(), array( 'keyword' => $payload['keyword'] ?? '' ) );
 			return $story;
 		}
+		// Finding the reports took long: write in a fresh request, so the AI gets its full time.
+		KAW_Jobs::checkpoint( array( 'stage' => 'story', 'story' => $story ), 80, 'Sources found; writing in a new request' );
 		return self::write_story( $story, $opts );
 	}
 
@@ -219,11 +228,22 @@ class KAW_Writer {
 	}
 
 	private static function write( array $story, array $o ) {
+		// A long article runs over several background requests (the host stops a request after
+		// about two minutes); $state holds what earlier requests of this job already did.
+		$state = KAW_Jobs::state();
+		if ( ! empty( $state['story'] ) ) {
+			$story = $state['story'];
+		}
+		$stage = (string) ( $state['stage'] ?? '' );
+		if ( 'saved' === $stage ) {
+			return self::write_finish( (int) $state['post_id'], $state['data'], $story, $o, $state['ai'] );
+		}
 		$s                 = KAW_Settings::all();
 		$s['target_words'] = $o['target_words'];
 		$s['min_words']    = $o['min_words'];
 		$s['publish_mode'] = $o['publish_mode'];
 		$s['append_credits'] = $o['credits'];
+		$s['voice_ar']       = (string) $o['voice']; // Arabic voice of this article (KAW_Prompt::style()).
 		$s['_auto'] = in_array( $o['profile'], array( 'feeds', 'keywords' ), true ) ? $o['profile'] : '';
 		if ( 'keywords' === $o['profile'] ) {
 			// "Schedule" publishing spreads posts over this automation's own hours.
@@ -239,66 +259,94 @@ class KAW_Writer {
 			@set_time_limit( 900 ); // Image providers can take a minute per image.
 		}
 
-		KAW_Jobs::step( 'Reading the source articles' );
-		// Give the AI the full source articles, not just the RSS one-liners.
-		foreach ( $story['items'] as $i => $it ) {
-			if ( empty( $it->fulltext ) ) {
-				$it->fulltext = ( $i < 3 && $it->url && ! KAW_Links::is_video( $it->url ) ) ? KAW_Extract::article_text( KAW_Links::clean_url( $it->url ) ) : '';
-			}
-		}
-
-		// Arabic sites: names the site already uses, so the article spells them the same way.
-		$glossary = KAW_Lang::is_ar() ? KAW_Site::glossary( $story ) : array();
-		$links    = KAW_Links::for_story( $story, $glossary, array(
-			'internal_max' => $o['internal_max'],
-			'ext_max'      => $o['ext_max'],
-			'keyword'      => $o['keyword'],
-		) );
-		$chat     = array(
-			'model'      => $o['model'],
-			'max_tokens' => min( 32000, max( (int) $s['max_tokens'], (int) $o['target_words'] * 8 ) ),
-		);
-		// Long articles: plan the sections and facts first, then write from the plan.
-		$outline = null;
-		$plan_ai = null;
-		if ( (int) $o['target_words'] >= 1100 && ! KAW_Prompts::outline_off() ) {
-			KAW_Jobs::step( 'Planning the article' );
-			$plan_ai = KAW_AI::chat_json( KAW_Prompt::outline_messages( $story, $s, $o ), array( 'model' => $o['model'], 'max_tokens' => 4000 ) );
-			if ( is_wp_error( $plan_ai ) ) {
-				KAW_Logger::error( 'outline', 'Outline step skipped: ' . $plan_ai->get_error_message() );
-			} else {
-				KAW_Logger::add_cost( $plan_ai['usage']['cost'] );
-				$outline = $plan_ai['data'];
-				if ( ! is_array( $outline ) || empty( $outline['sections'] ) ) {
-					$outline = null;
-					KAW_Logger::error( 'outline', 'Outline reply could not be read; writing without it.' );
+		if ( 'text' === $stage ) {
+			$data  = $state['data'];
+			$ai    = $state['ai'];
+			$links = $state['links'];
+			$chat  = $state['chat'];
+		} else {
+			KAW_Jobs::step( 'Reading the source articles' );
+			// Give the AI the full source articles, not just the RSS one-liners.
+			foreach ( $story['items'] as $i => $it ) {
+				if ( empty( $it->fulltext ) ) {
+					$it->fulltext = ( $i < 3 && $it->url && ! KAW_Links::is_video( $it->url ) ) ? KAW_Extract::article_text( KAW_Links::clean_url( $it->url ) ) : '';
 				}
 			}
-		}
 
-		KAW_Jobs::step( 'Writing the article with AI' );
-		$ai = KAW_AI::chat_json( KAW_Prompt::messages( $story, $links, $cat_names, $s, $glossary, array(
-			'outline'        => $outline,
-			'type'           => $o['type'],
-			'keyword'        => $o['keyword'],
-			'extra'          => $o['extra'],
-			'no_sources'     => $o['no_sources'],
-			'image_prompts'  => $n_prompts,
-			'category_fixed' => $fixed ? $fixed->name : '',
-		) ), $chat );
-		if ( is_wp_error( $ai ) ) {
-			KAW_Logger::error( 'ai', $ai->get_error_message(), array( 'story' => $story['title'], 'model' => $o['model'] ) );
-			return $ai;
-		}
-		KAW_Logger::add_cost( $ai['usage']['cost'] );
-		if ( $plan_ai && ! is_wp_error( $plan_ai ) ) {
-			// The planning call is part of this article's cost.
-			$ai['usage']['cost']              += $plan_ai['usage']['cost'];
-			$ai['usage']['prompt_tokens']     += $plan_ai['usage']['prompt_tokens'];
-			$ai['usage']['completion_tokens'] += $plan_ai['usage']['completion_tokens'];
-		}
+			// Arabic sites: names the site already uses, so the article spells them the same way.
+			$glossary = KAW_Lang::is_ar() ? KAW_Site::glossary( $story ) : array();
+			$links    = KAW_Links::for_story( $story, $glossary, array(
+				'internal_max' => $o['internal_max'],
+				'ext_max'      => $o['ext_max'],
+				'keyword'      => $o['keyword'],
+			) );
+			$chat     = array(
+				'model'      => $o['model'],
+				'max_tokens' => min( 32000, max( (int) $s['max_tokens'], (int) $o['target_words'] * 8 ) ),
+			);
+			// Long articles: plan the sections and facts first, then write from the plan.
+			$outline = null;
+			$plan_ai = null;
+			if ( (int) $o['target_words'] >= 1100 && ! KAW_Prompts::outline_off() ) {
+				KAW_Jobs::step( 'Planning the article' );
+				$plan_ai = KAW_AI::chat_json_switch( KAW_Prompt::outline_messages( $story, $s, $o ), array( 'model' => $o['model'], 'max_tokens' => 4000 ) );
+				if ( is_wp_error( $plan_ai ) ) {
+					KAW_Logger::error( 'outline', 'Outline step skipped: ' . $plan_ai->get_error_message() );
+				} else {
+					KAW_Logger::add_cost( $plan_ai['usage']['cost'] );
+					$outline = $plan_ai['data'];
+					if ( KAW_AI::switching() && is_array( $outline ) ) {
+						$chat['model'] = $plan_ai['model']; // Write with the model that made the plan.
+					}
+					if ( ! is_array( $outline ) || empty( $outline['sections'] ) ) {
+						$outline = null;
+						KAW_Logger::error( 'outline', 'Outline reply could not be read; writing without it.' );
+					}
+				}
+			}
 
-		$data = $ai['data'];
+			KAW_Jobs::step( 'Writing the article with AI' );
+			$ai = KAW_AI::chat_json_switch( KAW_Prompt::messages( $story, $links, $cat_names, $s, $glossary, array(
+				'outline'        => $outline,
+				'type'           => $o['type'],
+				'keyword'        => $o['keyword'],
+				'extra'          => $o['extra'],
+				'no_sources'     => $o['no_sources'],
+				'image_prompts'  => $n_prompts,
+				'category_fixed' => $fixed ? $fixed->name : '',
+			) ), $chat );
+			$unusable = is_wp_error( $ai ) || ! is_array( $ai['data'] ) || 'length' === $ai['finish'];
+			if ( $unusable && KAW_AI::time_left() < 60 && KAW_Jobs::can_hop() ) {
+				// Out of time for this request: models that failed are paused, so the next request
+				// starts with the next model, with a full request of time.
+				KAW_Logger::info( 'ai', 'Out of time in this request; trying the next model in a new request.', array( 'reply' => is_wp_error( $ai ) ? $ai->get_error_message() : KAW_AI::unreadable_reason( $ai ) ) );
+				KAW_Jobs::hop( array( 'stage' => 'story', 'story' => $story ), 'Trying the next model in a new request' );
+			}
+			if ( is_wp_error( $ai ) ) {
+				KAW_Logger::error( 'ai', $ai->get_error_message(), array( 'story' => $story['title'], 'model' => $o['model'] ) );
+				return $ai;
+			}
+			KAW_Logger::add_cost( $ai['usage']['cost'] );
+			$chat['model'] = $ai['model']; // Length and rewrite passes use the model that wrote the article.
+			if ( $plan_ai && ! is_wp_error( $plan_ai ) ) {
+				// The planning call is part of this article's cost.
+				$ai['usage']['cost']              += $plan_ai['usage']['cost'];
+				$ai['usage']['prompt_tokens']     += $plan_ai['usage']['prompt_tokens'];
+				$ai['usage']['completion_tokens'] += $plan_ai['usage']['completion_tokens'];
+			}
+
+			$data = $ai['data'];
+			if ( is_array( $data ) ) {
+				KAW_Jobs::checkpoint( array(
+					'stage' => 'text',
+					'story' => $story,
+					'data'  => $data,
+					'ai'    => $ai,
+					'links' => $links,
+					'chat'  => $chat,
+				), 75, 'Article written; finishing in a new request' );
+			}
+		}
 		if ( is_array( $data ) && ! empty( $data['content_html'] ) && is_string( $data['content_html'] ) ) {
 			$data = self::repair( $data, $story, $s, $ai, $chat );
 		}
@@ -331,6 +379,18 @@ class KAW_Writer {
 		}
 		update_post_meta( $post_id, '_kaw_profile', $o['profile'] );
 
+		KAW_Jobs::checkpoint( array(
+			'stage'   => 'saved',
+			'story'   => $story,
+			'post_id' => $post_id,
+			'data'    => $data,
+			'ai'      => $ai,
+		), 70, 'Post saved; adding images in a new request' );
+		return self::write_finish( $post_id, $data, $story, $o, $ai );
+	}
+
+	/** Images, the Rank Math check and the log, once the post is saved. */
+	private static function write_finish( $post_id, array $data, array $story, array $o, array $ai ) {
 		$prompts = self::image_prompts( $data, $story );
 		self::featured_image( $post_id, $data, $o, $prompts );
 		if ( (int) $o['images'] > 0 ) {
@@ -537,6 +597,10 @@ class KAW_Writer {
 		if ( ! $copied ) {
 			return $data;
 		}
+		if ( KAW_AI::time_left() < 60 ) {
+			KAW_Logger::error( 'rewrite', sprintf( 'Not enough time left to rewrite %d copied paragraph(s); check them before publishing.', count( $copied ) ) );
+			return $data;
+		}
 		KAW_Jobs::step( 'Rewriting copied paragraphs' );
 		$res = KAW_AI::chat( KAW_Prompt::rewrite_messages( $data, $copied, $s ), $chat );
 		if ( is_wp_error( $res ) ) {
@@ -695,10 +759,18 @@ class KAW_Writer {
 	/** One extra AI call to fix length / power word; keeps the original when the fix is worse. */
 	private static function repair( array $data, array $story, array $s, array &$ai, array $chat = array() ) {
 		$needs = self::repair_needs( $data );
-		if ( ! $needs ) {
+		$model = (string) ( $chat['model'] ?? $ai['model'] ?? '' );
+		$passes = KAW_Text::word_count( $data['content_html'] ) >= (int) floor( (int) $s['min_words'] * 0.9 );
+		if ( in_array( 'length', $needs, true ) && ( ( $passes && KAW_AI::is_free( $model ) ) || KAW_AI::time_left() < 70 ) ) {
+			// Making the article longer rewrites all of it: with a slow free model (or little
+			// time left) that can take minutes, so only the title is fixed and the article is kept.
+			$needs = array_values( array_diff( $needs, array( 'length' ) ) );
+			KAW_Logger::info( 'repair', sprintf( 'Length pass skipped (%s); the article is kept as written.', KAW_AI::is_free( $model ) ? 'free model' : 'not enough time left' ), array( 'words' => KAW_Text::word_count( $data['content_html'] ) ) );
+		}
+		if ( ! $needs || KAW_AI::time_left() < 45 ) {
 			return $data;
 		}
-		KAW_Jobs::step( 'Improving length and SEO title' );
+		KAW_Jobs::step( in_array( 'length', $needs, true ) ? 'Improving length and SEO title' : 'Improving the SEO title' );
 		$res = KAW_AI::chat( KAW_Prompt::repair_messages( $story, $data, $needs, $s ), $chat );
 		if ( is_wp_error( $res ) ) {
 			KAW_Logger::error( 'repair', $res->get_error_message() );

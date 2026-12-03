@@ -4,7 +4,7 @@ Tags: football, soccer, rss, ai, autoblog
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.2.3
+Stable tag: 1.4.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -75,6 +75,18 @@ This plugin connects to these services:
 The writing method in the default prompts is adapted from claude-blog by Daniel Agrici (MIT, https://github.com/AgriciDaniel/claude-blog) and the FLOW prompt library (CC BY 4.0, https://github.com/AgriciDaniel/flow), rewritten for football news.
 
 == Changelog ==
+
+= 1.4.0 =
+* New Arabic voice: beIN SPORTS news desk, picked per article on Generate and per automation; editable on the Prompts screen.
+
+= 1.3.1 =
+* Articles continue over several background requests (the host stops a request after about two minutes), so slow free models no longer lose the whole article.
+* Free models: 90 seconds per reply; no second full rewrite just to add length.
+* A stopped job is reported within minutes instead of 20.
+
+= 1.3.0 =
+* Model switcher (Settings): when a text or image model fails, the next one is tried by itself. Free models, paid models from your list (with a price limit), or free first then paid.
+* Fix: an empty reply that was cut off (a model that spent its budget thinking) is now retried with more room instead of failing at once.
 
 = 1.2.3 =
 * Menu and screens are named KooraPress Plugin.

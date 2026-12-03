@@ -27,6 +27,13 @@ class KAW_Settings {
 			'temperature'      => 0.6,
 			'max_tokens'       => 10000,         // Sonnet reasons before answering; 4000 can truncate the JSON.
 			'monthly_budget'   => 20,            // USD, 0 = no limit.
+			'switch_text'      => 'off',         // Model switcher for text: off | free | paid | free_paid.
+			'switch_free_list' => '',            // Free models to try first (one ID per line); the rest of OpenRouter's free models follow.
+			'switch_paid_list' => "qwen/qwen3.5-9b\nanthropic/claude-haiku-5.5\nopenai/gpt-6-luna\ngoogle/gemini-3.1-flash-lite", // Paid models, in order.
+			'switch_paid_max'  => 2,             // Highest price for a paid model, USD per 1M output tokens. 0 = no limit.
+			'switch_tries'     => 4,             // Models tried per article.
+			'switch_cooldown'  => 60,            // Minutes a failed model is skipped.
+			'switch_img'       => 'off',         // Model switcher for images: off | free | paid | free_paid.
 			'img_default'      => 'auto',        // Default image provider: auto (first ready in priority order) or a provider id.
 			'img_providers'    => array( 'pollinations' => array( 'enabled' => 1 ) ),
 			'img_order'        => array( 'pollinations', 'pexels', 'cloudflare', 'gemini', 'fal', 'replicate', 'runware', 'kie', 'modelscope' ),
@@ -40,6 +47,8 @@ class KAW_Settings {
 			'default_category' => (int) get_option( 'default_category' ),
 			'site_voice'       => 'Energetic but factual football news for a global English-speaking audience. Clear, short paragraphs.',
 			'writing_prompt'   => '',            // Empty = KAW_Prompt::default_style().
+			'auto_voice'       => 'default',     // Arabic voice of Fetch feeds articles: default | bein.
+			'kw_voice'         => 'default',     // Arabic voice of Bulk keywords articles.
 			'ext_rel'          => 'follow',      // follow | nofollow
 			'ext_new_tab'      => 1,
 			'ext_no_lead'      => 1,
@@ -121,6 +130,12 @@ class KAW_Settings {
 			$raw['auto_featured'] = $raw['featured_image'] ? 'branded' : 'none';
 		}
 		unset( $raw['featured_image'], $raw['auto_source'] );
+		// 1.4.0 test builds had one site-wide Arabic voice: both automations keep it.
+		if ( isset( $raw['voice_ar'] ) && ! isset( $raw['auto_voice'] ) ) {
+			$raw['auto_voice'] = (string) $raw['voice_ar'];
+			$raw['kw_voice']   = (string) $raw['voice_ar'];
+		}
+		unset( $raw['voice_ar'] );
 		// The single "Publishing times" box became the weekly plan: copy it to every day.
 		foreach ( array( 'feeds' => 'publish_times', 'keywords' => 'kw_publish_times' ) as $auto => $old ) {
 			if ( ! empty( $raw[ $old ] ) && empty( array_filter( (array) ( $raw['sched_plan'][ $auto ] ?? array() ) ) ) ) {
@@ -141,6 +156,14 @@ class KAW_Settings {
 			return KAW_OPENROUTER_KEY;
 		}
 		return (string) self::get( 'api_key' );
+	}
+
+	/** Voices for Arabic articles, picked per article (Generate) and per automation: key => label. Each non-default voice is a prompt on the Prompts screen. */
+	public static function arabic_voices() {
+		return array(
+			'default' => 'Standard (the writing style only)',
+			'bein'    => 'beIN SPORTS news desk',
+		);
 	}
 
 	public static function sanitize( $in ) {
@@ -186,6 +209,14 @@ class KAW_Settings {
 		$out['temperature']    = min( 1.5, max( 0, (float) $in['temperature'] ) );
 		$out['max_tokens']     = min( 32000, max( 1000, (int) $in['max_tokens'] ) );
 		$out['monthly_budget'] = max( 0, (float) $in['monthly_budget'] );
+		$modes                    = array_keys( KAW_AI::switch_modes() );
+		$out['switch_text']       = in_array( $in['switch_text'], $modes, true ) ? $in['switch_text'] : 'off';
+		$out['switch_img']        = in_array( $in['switch_img'], $modes, true ) ? $in['switch_img'] : 'off';
+		$out['switch_free_list']  = self::model_lines( $in['switch_free_list'] );
+		$out['switch_paid_list']  = self::model_lines( $in['switch_paid_list'] );
+		$out['switch_paid_max']   = min( 1000, max( 0, round( (float) $in['switch_paid_max'], 2 ) ) );
+		$out['switch_tries']      = min( 10, max( 1, (int) $in['switch_tries'] ) );
+		$out['switch_cooldown']   = min( 1440, max( 0, (int) $in['switch_cooldown'] ) );
 
 		$ids                  = array_keys( KAW_Images::providers() );
 		$out['img_default']   = in_array( $in['img_default'], array_merge( array( 'auto' ), $ids ), true ) ? $in['img_default'] : 'auto';
@@ -202,6 +233,8 @@ class KAW_Settings {
 		$out['author_id']        = max( 1, (int) $in['author_id'] );
 		$out['default_category'] = max( 1, (int) $in['default_category'] );
 		$out['site_voice']       = sanitize_textarea_field( (string) $in['site_voice'] );
+		$out['auto_voice']       = array_key_exists( (string) $in['auto_voice'], self::arabic_voices() ) ? (string) $in['auto_voice'] : 'default';
+		$out['kw_voice']         = array_key_exists( (string) $in['kw_voice'], self::arabic_voices() ) ? (string) $in['kw_voice'] : 'default';
 		// The prompt contains XML-style tags, so it is stored raw (admins only, never rendered unescaped).
 		$prompt                  = trim( str_replace( "\r\n", "\n", (string) $in['writing_prompt'] ) );
 		$out['writing_prompt']   = ( trim( KAW_Prompt::default_style() ) === $prompt ) ? '' : mb_substr( $prompt, 0, 30000 );
@@ -309,6 +342,12 @@ class KAW_Settings {
 			);
 		}
 		return $out;
+	}
+
+	/** A list of model IDs, one per line (commas and spaces also separate them). */
+	public static function model_lines( $v ) {
+		$ids = array_filter( array_map( array( __CLASS__, 'model_id' ), preg_split( '/[\s,]+/', (string) $v ) ) );
+		return implode( "\n", array_slice( array_values( array_unique( $ids ) ), 0, 30 ) );
 	}
 
 	/** Model IDs: letters, digits and / : @ . _ - only. */

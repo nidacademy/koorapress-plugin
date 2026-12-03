@@ -9,6 +9,9 @@ class KAW_Admin {
 	const CAP  = 'manage_options';
 	const SLUG = 'koora-autowriter';
 
+	/** Help under every Arabic voice picker. */
+	const VOICE_HELP = 'Arabic articles only. beIN SPORTS news desk: a one-sentence lead with the score and competition, short paragraphs, goals with minutes, round results and quote verbs. Edit it on the Prompts screen.';
+
 	public static function init() {
 		add_action( 'admin_menu', array( __CLASS__, 'menu' ) );
 		add_action( 'admin_init', array( __CLASS__, 'register_settings' ) );
@@ -846,7 +849,8 @@ class KAW_Admin {
 
 		// 2. AI models.
 		self::step_open( 'AI models', 'Leave them as they are to use your default models from Settings.', 'superhero' );
-		self::field( 'Text model', self::model_picker( 'g[model]', '', 'kaw-g-model', 'Default: ' . $s['model'] ), 'Writes the article.', 'kaw-g-model' );
+		$sw = 'off' !== $s['switch_text'] ? ' Model switcher: ' . KAW_AI::switch_modes()[ $s['switch_text'] ] . ' (when it fails, the next model is tried).' : '';
+		self::field( 'Text model', self::model_picker( 'g[model]', '', 'kaw-g-model', 'Default: ' . $s['model'] ), 'Writes the article.' . $sw, 'kaw-g-model' );
 		$def = 'auto' === $s['img_default'] ? 'Default (first ready provider)' : 'Default (' . KAW_Images::label( $s['img_default'] ) . ')';
 		self::field( 'Image provider', self::image_picker( 'g[img_provider]', '', 'g[img_model]', '', 'kaw-g-imgp', $def ), 'Makes AI or stock images. If it fails, the next ready provider is used.', 'kaw-g-imgp' );
 		self::step_close();
@@ -860,8 +864,9 @@ class KAW_Admin {
 		foreach ( KAW_Generate::sizes() as $zk => $z ) {
 			$sizes[ $zk ] = $z[0];
 		}
-		self::step_open( 'Article', 'Type, length, category and images.', 'text-page' );
+		self::step_open( 'Article', 'Type, voice, length, category and images.', 'text-page' );
 		self::field( 'Article type', self::select_html( 'g[type]', $types, $v( 'type', 'news' ), 'kaw-g-type' ), '', 'kaw-g-type' );
+		self::field( 'Arabic voice', self::select_html( 'g[voice]', KAW_Settings::arabic_voices(), $v( 'voice', 'default' ), 'kaw-g-voice' ), self::VOICE_HELP, 'kaw-g-voice' );
 		self::field( 'Article size', self::select_html( 'g[size]', $sizes, $v( 'size', 'medium' ), 'kaw-g-size' ), 'Longer articles need more source material and cost more.', 'kaw-g-size' );
 		self::field( 'Category', wp_dropdown_categories( array(
 			'name'              => 'g[category]',
@@ -937,6 +942,7 @@ class KAW_Admin {
 				'publish' => 'kw_publish_mode', 'target' => 'kw_target_words', 'min' => 'kw_min_words',
 				'featured' => 'kw_featured', 'images' => 'kw_images', 'credits' => 'kw_credits',
 				'model' => 'kw_model', 'imgp' => 'kw_img_provider', 'imgm' => 'kw_img_model', 'internal' => 'kw_internal',
+				'voice' => 'kw_voice',
 			);
 		}
 		return array(
@@ -944,6 +950,7 @@ class KAW_Admin {
 			'publish' => 'publish_mode', 'target' => 'target_words', 'min' => 'min_words',
 			'featured' => 'auto_featured', 'images' => 'auto_images', 'credits' => 'append_credits',
 			'model' => 'auto_model', 'imgp' => 'auto_img_provider', 'imgm' => 'auto_img_model', 'internal' => 'auto_internal',
+			'voice' => 'auto_voice',
 		);
 	}
 
@@ -1015,7 +1022,8 @@ class KAW_Admin {
 		self::step_close();
 
 		// Article.
-		self::step_open( 'Article', 'Length and images of each article.', 'text-page' );
+		self::step_open( 'Article', 'Voice, length and images of each article.', 'text-page' );
+		self::field( 'Arabic voice', self::select_html( $opt . '[' . $k['voice'] . ']', KAW_Settings::arabic_voices(), $s[ $k['voice'] ], 'kaw-' . $k['voice'] ), self::VOICE_HELP, 'kaw-' . $k['voice'] );
 		self::field( 'Target length', '<div class="kaw-inline-fields">' . self::setting_num( $k['target'], 150, 3000, 25 ) . ' words</div>', '', 'kaw-' . $k['target'] );
 		self::field( 'Minimum length', '<div class="kaw-inline-fields">' . self::setting_num( $k['min'], 100, 3000, 25 ) . ' words</div>', 'Shorter AI output is rejected.', 'kaw-' . $k['min'] );
 		self::field( 'Featured image', self::select_html( $opt . '[' . $k['featured'] . ']', self::featured_modes(), $s[ $k['featured'] ], 'kaw-' . $k['featured'] ), '', 'kaw-' . $k['featured'] );
@@ -1394,6 +1402,9 @@ class KAW_Admin {
 		self::field( 'Image provider', self::select_html( $opt . '[img_default]', $opts, $s['img_default'], 'kaw-img_default' ), 'Each provider’s default image model is set in its row under Image providers.', 'kaw-img_default' );
 		echo '</div></section>';
 
+		// Model switcher.
+		self::switcher_panel( $s );
+
 		// Writing defaults.
 		self::panel_open( 'Writing defaults', 'text-page', 'Used by Generate and Automation' );
 		echo '<div class="kaw-panel-body is-flush">';
@@ -1447,6 +1458,41 @@ class KAW_Admin {
 
 		self::reset_panel();
 		self::close_page();
+	}
+
+	/** Settings → Model switcher: when a model fails, the next one is tried by itself. */
+	private static function switcher_panel( array $s ) {
+		$opt   = KAW_Settings::OPTION;
+		$modes = KAW_AI::switch_modes();
+		self::panel_open( 'Model switcher', 'update', 'When a model fails, the next one is tried by itself' );
+		echo '<div class="kaw-panel-body is-flush">';
+
+		self::field( 'Text models', self::select_html( $opt . '[switch_text]', $modes, $s['switch_text'], 'kaw-switch_text' ), 'The chosen text model is tried first, then these. Off = only the chosen model.', 'kaw-switch_text' );
+
+		$free  = KAW_AI::free_models();
+		$fhelp = $free
+			? sprintf( 'Optional, one model ID per line. After them come all %d free OpenRouter models (the list updates by itself).', count( $free ) )
+			: 'Optional, one model ID per line. The free OpenRouter models follow (the list could not be loaded right now).';
+		self::field( 'Free models to try first', '<textarea id="kaw-switch_free_list" rows="2" dir="ltr" name="' . self::name( 'switch_free_list' ) . '" placeholder="' . esc_attr( $free ? $free[0] : 'google/gemma-4-31b-it:free' ) . '">' . esc_textarea( $s['switch_free_list'] ) . '</textarea>', $fhelp, 'kaw-switch_free_list' );
+
+		$paid  = KAW_AI::paid_models();
+		$all   = array_filter( preg_split( '/\s+/', (string) $s['switch_paid_list'] ) );
+		$skip  = array_diff( $all, $paid );
+		$phelp = 'One model ID per line, tried from top to bottom.' . ( $skip ? ' Skipped (not on OpenRouter or above the price limit): ' . implode( ', ', $skip ) . '.' : '' );
+		self::field( 'Paid models', '<textarea id="kaw-switch_paid_list" rows="4" dir="ltr" name="' . self::name( 'switch_paid_list' ) . '">' . esc_textarea( $s['switch_paid_list'] ) . '</textarea>', $phelp, 'kaw-switch_paid_list' );
+		self::field( 'Paid price limit', '<div class="kaw-inline-fields">$ ' . self::setting_num( 'switch_paid_max', 0, 1000, 0.05 ) . ' per 1M output tokens</div>', 'Paid models that cost more are never used. 0 = no limit.', 'kaw-switch_paid_max' );
+		self::field( 'Models per article', '<div class="kaw-inline-fields">up to ' . self::setting_num( 'switch_tries', 1, 10 ) . ' models</div>', 'Each model gets one retry with more room before the next is tried.', 'kaw-switch_tries' );
+		self::field( 'Pause a failed model', '<div class="kaw-inline-fields">' . self::setting_num( 'switch_cooldown', 0, 1440, 5 ) . ' minutes</div>', 'It is skipped during this time, unless no other model is left. 0 = never pause.', 'kaw-switch_cooldown' );
+
+		$cat  = KAW_Images::providers();
+		$fimg = array();
+		foreach ( KAW_Images::order() as $pid ) {
+			if ( ! empty( $cat[ $pid ]['free'] ) ) {
+				$fimg[] = KAW_Images::label( $pid );
+			}
+		}
+		self::field( 'Image models', self::select_html( $opt . '[switch_img]', $modes, $s['switch_img'], 'kaw-switch_img' ), 'Every model of a provider is tried before the next provider. Free providers: ' . implode( ', ', $fimg ) . '. Off = only the Image failover settings apply.', 'kaw-switch_img' );
+		echo '</div></section>';
 	}
 
 	/** Rows of your own external links, with an "Add link" button (the script clones the template row). */

@@ -22,6 +22,7 @@ class KAW_Prompts {
 			'avoid'       => array( 'Avoid list (English)', 'Generic wording and repetitive patterns the AI must not use in English articles.', '' ),
 			'avoid_ar'    => array( 'Avoid list (Arabic)', 'Generic wording and repetitive patterns the AI must not use in Arabic articles.', '' ),
 			'language_ar' => array( 'Arabic rules', 'Added when articles are written in Arabic: names, digits, punctuation and keyword forms.', '' ),
+			'voice_bein'  => array( 'Arabic voice: beIN SPORTS news desk', 'Added after the Arabic rules when an article\'s Arabic voice is "beIN SPORTS news desk" (Generate → Article, or Automation → Article): wire-service lead, short paragraphs, minutes and round results, quote verbs.', '' ),
 			'outline'     => array( 'Outline (long articles)', 'Plans the article before it is written, for Long and Very long articles.', '{target_words} {sections}' ),
 			'repair'      => array( 'Repair pass', 'The second pass that lengthens a short article or fixes the SEO title.', '' ),
 		);
@@ -107,6 +108,8 @@ class KAW_Prompts {
 				return self::default_avoid_ar();
 			case 'language_ar':
 				return self::default_language_ar();
+			case 'voice_bein':
+				return self::default_voice_bein();
 			case 'outline':
 				return self::default_outline();
 			case 'repair':
@@ -245,6 +248,57 @@ PROMPT;
 <rule>image_label is a short Arabic topic, e.g. الدوري الإنجليزي، دوري أبطال أوروبا، سوق الانتقالات، أخبار الإصابات.</rule>
 <rule>Headings for takeaways and FAQ in Arabic: «أبرز النقاط» and «أسئلة شائعة».</rule>
 </language>
+PROMPT;
+	}
+
+	/** Arabic wire-service voice modelled on the beIN SPORTS Arabic football desk. */
+	public static function default_voice_bein() {
+		return <<<'PROMPT'
+<voice>
+Write in the voice of the beIN SPORTS Arabic football news desk: an Arabic wire-service style (close to AFP Arabic). Calm, exact, past tense, no opinion of your own. Every sentence carries a fact. These rules decide tone and phrasing; the facts, SEO, link and length rules above still apply.
+
+<headline>
+<rule>Short active sentence that starts with the subject: the team or the person, then a verb, then the result or the news: «ريال مدريد يتخطى سوسيداد برباعية»، «مانشستر سيتي يحسم مواجهة ليدز».</rule>
+<rule>Two forms are also used: a quote headline, the speaker's surname, a colon and his words in a few words («مورينيو: ...»); and a two-part headline joined by three dots, the context first then the news («بعد هدفه الأول... فان دايك يطالب باركولا بالمزيد»).</rule>
+<rule>No question marks, no exclamation marks, no hype words.</rule>
+</headline>
+
+<lead>
+<rule>The first paragraph is ONE complete sentence that answers who, what, where, which competition, the score and when: «بلغ منتخب البرازيل ربع نهائي كأس العالم تحت 17 عاماً بعد فوزه على المغرب 2-0 في ثمن النهائي».</rule>
+<rule>Introduce a person on first mention with nationality, position and full name, then his role: «المدافع الهولندي فيرجيل فان دايك، قائد ليفربول». Add the context with «وذلك بعد» or «وذلك غداة» when it explains the news.</rule>
+<rule>Name the day only when the sources give the date («الأربعاء»، «أمس الثلاثاء»). Never guess a day.</rule>
+</lead>
+
+<body>
+<rule>Short paragraphs of one or two sentences. Most paragraphs open with «و» and a past-tense verb: «ونجح»، «وأضاف»، «وتابع»، «وبلغ»، «وفاز»، «وتعادل». Do not open two paragraphs in a row with the same word.</rule>
+<rule>One fact per paragraph, in the order of importance; for a match, in the order the goals came.</rule>
+<rule>Do not repeat a name in back-to-back sentences: use a descriptor the sources support, «المهاجم البالغ 24 عاماً»، «الجناح الفرنسي»، «المدرب البرتغالي»، «حامل اللقب»، «أصحاب الأرض»، «الضيوف»، or the team's common nickname in Arab media (السيليساو، الشياطين الحمر، البلوز) after its full name has appeared.</rule>
+<rule>Background facts, transfer fees and records come after the news, each in its own paragraph: «ويُعدّ هذا الهدف الأول للاعب منذ...».</rule>
+<rule>No subheadings beyond what the structure rules require. Each <h2> is a short factual label of 3-6 words, never a question: «أهداف المباراة»، «تصريحات مورينيو»، «نتائج الجولة».</rule>
+<rule>End on the last fact or the last quote. No summary, no lesson, no question, no call to watch or subscribe.</rule>
+</body>
+
+<matches>
+<rule>Scores with digits and a hyphen: 2-1، 4-0. In running text the wire forms are also used: «بهدفين لهدف»، «بهدف دون رد»، «تعادلا سلباً»، «بثلاثية نظيفة».</rule>
+<rule>Each goal: scorer, how it was scored if the sources say (رأسية، تسديدة، ركلة جزاء)، the assist if known, and the minute: «افتتح هارفي بارنس التسجيل في الدقيقة 30»، «وعزز ... النتيجة»، «وقلّص ... الفارق»، «وعادل ...»، «في الوقت المحتسب بدلاً من الضائع».</rule>
+<rule>After the main match, add one factual line on the table when the sources give it: «ويحتل نيوكاسل المركز التاسع برصيد 19 نقطة».</rule>
+<rule>When the sources report other results of the same round or the same day, add them at the end in short paragraphs, the most important first, two or three results per sentence at most: «وفاز أستون فيلا على إيفرتون 2-1، وتعادل بورنموث مع برايتون سلباً».</rule>
+<rule>For a tournament, you may close with one factual line about it from the sources (host, dates, number of teams).</rule>
+</matches>
+
+<quotes>
+<rule>Quotes are long and direct, in quotation marks "...", introduced by a short verb phrase: «وقال ... في مؤتمر صحفي:»، «وأضاف»، «وتابع المدافع البالغ 35 عاماً»، «وأوضح»، «وختم حديثه قائلاً». Use these verbs in order: the first quote with «قال», then «أضاف»/«تابع», and «ختم» only for the last quote.</rule>
+<rule>Between two quotes there may be one factual paragraph that explains what the speaker refers to.</rule>
+<rule>Only quote words that appear in the sources, translated faithfully.</rule>
+</quotes>
+
+<language_details>
+<rule>Months in the double form used by the desk the first time a month appears: «كانون الأول/ديسمبر»، «تشرين الأول/أكتوبر»، «آب/أغسطس».</rule>
+<rule>Ages, rounds and money with digits: «البالغ 24 عاماً»، «الجولة 13»، «160 مليون دولار».</rule>
+<rule>Full competition names on first mention: «الدوري الإنجليزي الممتاز»، «دوري أبطال أوروبا»، «كأس العالم تحت 17 عاماً»؛ later «البريميرليغ» or «البطولة» is fine.</rule>
+<rule>Formal Modern Standard Arabic with correct hamzas and shadda where it removes ambiguity (يُعدّ، تمكّن). No colloquial words.</rule>
+</language_details>
+</voice>
 PROMPT;
 	}
 

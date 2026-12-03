@@ -27,7 +27,11 @@ class KAW_Prompt {
 		) );
 		// Added after a custom prompt too, so switching the language never needs a prompt rewrite.
 		if ( KAW_Lang::is_ar() ) {
-			return $out . "\n\n" . KAW_Prompts::get( 'avoid_ar' ) . "\n\n" . self::arabic_rules();
+			$out .= "\n\n" . KAW_Prompts::get( 'avoid_ar' ) . "\n\n" . self::arabic_rules();
+			if ( 'bein' === ( $s['voice_ar'] ?? '' ) ) {
+				$out .= "\n\n" . KAW_Prompts::get( 'voice_bein' );
+			}
+			return $out;
 		}
 		return $out . "\n\n" . KAW_Prompts::get( 'avoid' );
 	}
@@ -93,13 +97,23 @@ class KAW_Prompt {
 			);
 		}
 
-		$user = self::sources_block( $story )
-			. "<current_article>\n" . wp_json_encode( array(
-				'seo_title'    => (string) ( $data['seo_title'] ?? '' ),
-				'content_html' => (string) $data['content_html'],
+		if ( ! in_array( 'length', $needs, true ) ) {
+			// Title only: send a summary of the article and ask for the title alone (much faster).
+			$user = "<current_article>\n" . wp_json_encode( array(
+				'seo_title' => (string) ( $data['seo_title'] ?? '' ),
+				'opening'   => mb_substr( wp_strip_all_tags( (string) $data['content_html'] ), 0, 600 ),
 			), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ) . "\n</current_article>\n\n"
-			. "Tasks:\n- " . implode( "\n- ", $tasks ) . "\n\n"
-			. 'Return ONE JSON object and nothing else: {"seo_title": "...", "content_html": "..."} (return the unchanged value for anything you were not asked to change).';
+				. "Tasks:\n- " . implode( "\n- ", $tasks ) . "\n\n"
+				. 'Return ONE JSON object and nothing else: {"seo_title": "..."}';
+		} else {
+			$user = self::sources_block( $story )
+				. "<current_article>\n" . wp_json_encode( array(
+					'seo_title'    => (string) ( $data['seo_title'] ?? '' ),
+					'content_html' => (string) $data['content_html'],
+				), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ) . "\n</current_article>\n\n"
+				. "Tasks:\n- " . implode( "\n- ", $tasks ) . "\n\n"
+				. 'Return ONE JSON object and nothing else: {"seo_title": "...", "content_html": "..."} (return the unchanged value for anything you were not asked to change).';
+		}
 
 		return array(
 			array( 'role' => 'system', 'content' => self::style( $s ) ),

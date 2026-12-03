@@ -208,10 +208,25 @@ class KAW_Images {
 		if ( $prefer && 'auto' !== $prefer ) {
 			$chain = array_values( array_unique( array_merge( array( $prefer ), $chain ) ) );
 		}
-		if ( empty( $s['img_failover'] ) ) {
+		$switch = (string) ( $s['switch_img'] ?? 'off' );
+		if ( 'off' !== $switch ) {
+			// Model switcher: only free or only paid providers (free ones first for "both"), every model of each.
+			$cat   = self::providers();
+			$free  = array_values( array_filter( $chain, function ( $id ) use ( $cat ) {
+				return ! empty( $cat[ $id ]['free'] );
+			} ) );
+			$paid  = array_values( array_diff( $chain, $free ) );
+			$chain = 'free' === $switch ? $free : ( 'paid' === $switch ? $paid : array_merge( $free, $paid ) );
+			if ( $prefer && 'auto' !== $prefer && in_array( $prefer, $chain, true ) ) {
+				$chain = array_values( array_unique( array_merge( array( $prefer ), $chain ) ) );
+			}
+		} elseif ( empty( $s['img_failover'] ) ) {
 			$chain = array_slice( $chain, 0, 1 );
 		}
 		if ( ! $chain ) {
+			if ( 'off' !== $switch ) {
+				return new WP_Error( 'kaw_img_none', sprintf( 'No %s image provider is ready (Settings → Model switcher).', 'paid' === $switch ? 'paid' : 'free' ) );
+			}
 			return new WP_Error( 'kaw_img_none', 'No image provider is ready. Turn one on in Settings → Image providers.' );
 		}
 
@@ -227,17 +242,24 @@ class KAW_Images {
 				$errors[] = self::label( $id ) . ': cooling down after an error';
 				continue;
 			}
-			$model = ( $id === $prefer && ! empty( $req['model'] ) ) ? (string) $req['model'] : self::config( $id )['model'];
-			for ( $t = 1; $t <= $tries; $t++ ) {
-				$r = self::call( $id, $model, $req );
-				if ( ! is_wp_error( $r ) ) {
-					self::record( $id, true );
-					if ( $errors ) {
-						KAW_Logger::info( 'image', 'Image made by ' . self::label( $id ) . ' after other providers failed.', array( 'failed' => $errors ) );
+			$model  = ( $id === $prefer && ! empty( $req['model'] ) ) ? (string) $req['model'] : self::config( $id )['model'];
+			$models = array( $model );
+			if ( 'off' !== $switch ) {
+				// The provider's other known models are tried before moving on to the next provider.
+				$models = array_values( array_unique( array_merge( $models, (array) ( self::providers()[ $id ]['models'] ?? array() ) ) ) );
+			}
+			foreach ( $models as $m => $model ) {
+				for ( $t = 1; $t <= ( 0 === $m ? $tries : 1 ); $t++ ) {
+					$r = self::call( $id, $model, $req );
+					if ( ! is_wp_error( $r ) ) {
+						self::record( $id, true );
+						if ( $errors ) {
+							KAW_Logger::info( 'image', 'Image made by ' . self::label( $id ) . ( '' !== $model ? ' (' . $model . ')' : '' ) . ' after other attempts failed.', array( 'failed' => $errors ) );
+						}
+						return $r + array( 'provider' => $id, 'model' => $model );
 					}
-					return $r + array( 'provider' => $id, 'model' => $model );
+					$errors[] = self::label( $id ) . ( count( $models ) > 1 ? ' ' . $model : '' ) . ': ' . $r->get_error_message();
 				}
-				$errors[] = self::label( $id ) . ': ' . $r->get_error_message();
 			}
 			self::record( $id, false, $r->get_error_message() );
 			KAW_Logger::error( 'image', self::label( $id ) . ' failed: ' . $r->get_error_message(), array( 'model' => $model ) );
