@@ -40,20 +40,15 @@ Running a football site? Pair it with the **[KooraPress Theme and KooraPress Cor
 
 <table>
   <tr>
-    <td width="50%"><img src=".github/images/dashboard.webp" alt="Dashboard"><br><b>Dashboard</b>: articles today, AI spend, the ranked story queue and recent articles.</td>
-    <td width="50%"><img src=".github/images/checklist.webp" alt="Rank Math checklist"><br><b>Rank Math checklist</b> for every article, with the same tests as Rank Math.</td>
+    <td width="50%"><img src=".github/images/dashboard.webp" alt="Dashboard"><br><b>Dashboard</b>: articles today, AI spend, the ranked story queue and articles being written in the background.</td>
+    <td width="50%"><img src=".github/images/generate.webp" alt="Generate"><br><b>Generate</b>: write one article from a keyword in five steps, with facts from your feeds and a news search, your own notes, or none.</td>
   </tr>
   <tr>
-    <td><img src=".github/images/settings.webp" alt="Settings"><br><b>Settings</b>: AI engine, publishing mode, daily limits and a monthly budget.</td>
-    <td><img src=".github/images/models.webp" alt="Model browser"><br><b>Model browser</b>: every OpenRouter model with its price per article.</td>
+    <td><img src=".github/images/automation.webp" alt="Automation"><br><b>Automation</b>: feeds and bulk keywords each run on their own switch, with their own models, article settings, links and publishing.</td>
+    <td><img src=".github/images/settings.webp" alt="Settings"><br><b>Settings</b>: OpenRouter key, monthly budget, default models and image providers with automatic failover.</td>
   </tr>
   <tr>
-    <td><img src=".github/images/feeds.webp" alt="RSS feeds"><br><b>Feeds</b>: priorities, live status and include/exclude filters.</td>
-    <td><img src=".github/images/links.webp" alt="Link settings"><br><b>Source links</b>: followed or nofollow, new tab, blocked domains.</td>
-  </tr>
-  <tr>
-    <td><img src=".github/images/logs.webp" alt="Activity log"><br><b>Activity log</b>: every fetch, article, SEO repair and error.</td>
-    <td><img src=".github/images/featured-image.webp" alt="Generated featured image"><br><b>Featured images</b> made on your server from your own backgrounds.</td>
+    <td colspan="2" align="center"><img src=".github/images/featured-image.webp" alt="Generated featured image" width="60%"><br><b>Featured images</b> made on your server from your own backgrounds.</td>
   </tr>
 </table>
 

@@ -51,14 +51,11 @@ KooraPress Plugin is developed by Nid Academy: https://www.nidacademy.org
 
 == Screenshots ==
 
-1. Dashboard: articles today, AI spend, the ranked story queue and recent articles with their Rank Math results.
-2. Built-in Rank Math checklist for every article, using the same tests as Rank Math.
-3. Settings: AI engine (OpenRouter) and publishing modes (draft, publish, schedule).
-4. Browse every OpenRouter model with its price and estimated cost per article.
-5. External link controls: followed or nofollow, new tab, quality checks and blocked domains.
-6. RSS feed manager with priorities, live status and include/exclude filters.
-7. Activity log with every fetch, article, SEO repair and error.
-8. Example featured image, generated on your server from your own backgrounds.
+1. Dashboard: articles today, AI spend, the ranked story queue and articles being written in the background.
+2. Generate: write one article from a keyword in five steps, with facts from your feeds and a news search, your own notes, or none.
+3. Automation: feeds and bulk keywords each run on their own switch, with their own models, article settings, links and publishing.
+4. Settings: OpenRouter key, monthly budget, default models and image providers with automatic failover.
+5. Example featured image, generated on your server from your own backgrounds.
 
 == External services ==
 

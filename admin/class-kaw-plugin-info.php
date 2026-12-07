@@ -83,13 +83,10 @@ class KAW_Plugin_Info {
 	/** Captions for assets/screenshots/screenshot-N.*, in order. */
 	public static function screenshot_captions() {
 		return array(
-			'Dashboard: articles today, AI spend, the ranked story queue and recent articles with their Rank Math results.',
-			'Built-in Rank Math checklist for every article, using the same tests as Rank Math.',
-			'Settings: AI engine (OpenRouter) and publishing modes (draft, publish, schedule).',
-			'Browse every OpenRouter model with its price and estimated cost per article.',
-			'External link controls: followed or nofollow, new tab, quality checks and blocked domains.',
-			'RSS feed manager with priorities, live status and include/exclude filters.',
-			'Activity log with every fetch, article, SEO repair and error.',
+			'Dashboard: articles today, AI spend, the ranked story queue and articles being written in the background.',
+			'Generate: write one article from a keyword in five steps, with facts from your feeds and a news search, your own notes, or none.',
+			'Automation: feeds and bulk keywords each run on their own switch, with their own models, article settings, links and publishing.',
+			'Settings: OpenRouter key, monthly budget, default models and image providers with automatic failover.',
 			'Example featured image, generated on your server from your own backgrounds.',
 		);
 	}
