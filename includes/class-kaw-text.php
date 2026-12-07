@@ -103,6 +103,59 @@ class KAW_Text {
 		return $out;
 	}
 
+	/**
+	 * Remove paragraphs (and list items, quotes) that repeat earlier text of the same article,
+	 * then any heading left with nothing under it. A block is a repeat when at least $min of
+	 * its 5-word runs already appeared above; blocks under 5 words only when identical.
+	 *
+	 * @return array { html, removed } removed = number of blocks dropped.
+	 */
+	public static function dedupe_blocks( $html, $min = 0.8 ) {
+		$seen    = array();
+		$short   = array();
+		$removed = 0;
+		$html    = preg_replace_callback(
+			'#<(p|li|blockquote)\b[^>]*>.*?</\1>#is',
+			function ( $m ) use ( &$seen, &$short, &$removed, $min ) {
+				$norm = self::normalize( $m[0] );
+				if ( '' === $norm ) {
+					return $m[0];
+				}
+				$sh = self::shingles( $m[0], 5 );
+				if ( ! $sh ) {
+					if ( isset( $short[ $norm ] ) ) {
+						$removed++;
+						return '';
+					}
+					$short[ $norm ] = true;
+					return $m[0];
+				}
+				$hit = 0;
+				foreach ( $sh as $s ) {
+					$hit += isset( $seen[ $s ] ) ? 1 : 0;
+				}
+				if ( $hit / count( $sh ) >= $min ) {
+					$removed++;
+					return '';
+				}
+				foreach ( $sh as $s ) {
+					$seen[ $s ] = true;
+				}
+				return $m[0];
+			},
+			(string) $html
+		);
+		if ( $removed ) {
+			$html = preg_replace( '#<(ul|ol)\b[^>]*>\s*</\1>#i', '', $html );
+			// A heading followed only by another heading of the same or higher level (or the end) is empty.
+			// (?!</hN>) keeps each match inside one heading.
+			$html = preg_replace( '#<h3\b[^>]*>(?:(?!</h3>).)*</h3>\s*(?=<h[23]\b|$)#is', '', $html );
+			$html = preg_replace( '#<h2\b[^>]*>(?:(?!</h2>).)*</h2>\s*(?=<h2\b|$)#is', '', $html );
+			$html = preg_replace( "/\n{3,}/", "\n\n", trim( $html ) );
+		}
+		return array( 'html' => $html, 'removed' => $removed );
+	}
+
 	private static function shingles( $text, $n ) {
 		$w   = explode( ' ', self::normalize( $text ) );
 		$out = array();

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.1
+
+- **No more repeated paragraphs.** The length pass asked the model to make a short article longer, and small models did it by pasting their own paragraphs again (one test article repeated 10 paragraphs under a new heading). Paragraphs that repeat earlier text are now removed from the reply before its length is counted, the length prompt forbids repeating or retelling, and every article is checked once more for repeats before it is saved. A heading left empty is removed too. An article that only reaches its minimum length by repeating itself now fails as too short instead of being saved padded.
+
 ## 1.4.0
 
 - **Arabic voice: beIN SPORTS news desk**, picked per article (Generate → Article → Arabic voice) and per automation (Fetch feeds and Bulk keywords → Article → Arabic voice). An Arabic wire-service voice modelled on beIN SPORTS Arabic: a one-sentence lead with who, what, competition, score and day; short paragraphs that open with «و» and a past-tense verb; people introduced with nationality, position and full name, then varied descriptors; goals in order with minutes; the table line and the round's other results; long direct quotes with «قال / أضاف / تابع / ختم»; double month names (كانون الأول/ديسمبر). Edit it on the Prompts screen ("Arabic voice: beIN SPORTS news desk"). The facts, Rank Math, link and length rules still apply.

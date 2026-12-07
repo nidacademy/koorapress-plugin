@@ -82,7 +82,7 @@ class KAW_Prompt {
 		$tasks   = array();
 		if ( in_array( 'length', $needs, true ) ) {
 			$tasks[] = sprintf(
-				'The article is %d words. Expand it to %d-%d words by adding more real facts from the source reports (background, earlier results, context, reactions, what comes next). Keep using the exact focus keyword "%s" about once every 90 words. ' . str_replace( '%', '%%', KAW_Prompts::get( 'repair' ) ),
+				'The article is %d words. Expand it to %d-%d words by adding more real facts from the source reports (background, earlier results, context, reactions, what comes next). Keep using the exact focus keyword "%s" about once every 90 words. Every added paragraph must say something the article does not say yet: never repeat, copy or reword a paragraph that is already in it, and never add a section that retells the match. If the sources hold no more facts, add fewer words; repeated text is removed and wastes the pass. ' . str_replace( '%', '%%', KAW_Prompts::get( 'repair' ) ),
 				KAW_Text::word_count( $data['content_html'] ),
 				(int) $s['target_words'] - 50,
 				(int) $s['target_words'] + 50,

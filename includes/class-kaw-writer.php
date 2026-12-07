@@ -646,6 +646,11 @@ class KAW_Writer {
 
 	private static function save_post( array $d, array $story, array $s, array $categories, array $ai, array $links, $force_cat = 0 ) {
 		$content  = wp_kses( $d['content_html'], self::allowed_tags() );
+		$dedupe   = KAW_Text::dedupe_blocks( $content );
+		if ( $dedupe['removed'] ) {
+			$content = $dedupe['html'];
+			KAW_Logger::info( 'write', sprintf( 'Removed %d repeated paragraph(s) from the article.', $dedupe['removed'] ) );
+		}
 		$enforced = KAW_Links::enforce( $content, $links );
 		$content  = $enforced['html'];
 		$content  = KAW_SEO::boost_density( $content, strtolower( trim( (string) ( $d['focus_keyword'] ?? '' ) ) ), array_filter( (array) ( $d['related_keywords'] ?? array() ), 'is_string' ) );
@@ -789,8 +794,16 @@ class KAW_Writer {
 			return $data;
 		}
 		if ( is_array( $fix ) ) {
-			if ( in_array( 'length', $needs, true ) && ! empty( $fix['content_html'] ) && is_string( $fix['content_html'] ) && KAW_Text::word_count( $fix['content_html'] ) > $before ) {
-				$data['content_html'] = $fix['content_html'];
+			if ( in_array( 'length', $needs, true ) && ! empty( $fix['content_html'] ) && is_string( $fix['content_html'] ) ) {
+				// Small models "lengthen" by pasting paragraphs again: count only the new text.
+				$clean = KAW_Text::dedupe_blocks( $fix['content_html'] );
+				if ( $clean['removed'] ) {
+					$log['repeats_removed']    = $clean['removed'];
+					$log['words_with_repeats'] = KAW_Text::word_count( $fix['content_html'] );
+				}
+				if ( KAW_Text::word_count( $clean['html'] ) > $before ) {
+					$data['content_html'] = $clean['html'];
+				}
 			}
 			if ( in_array( 'power', $needs, true ) && ! empty( $fix['seo_title'] ) && is_string( $fix['seo_title'] )
 				&& '' !== KAW_SEO::title_power_word( $fix['seo_title'] ) && mb_strlen( $fix['seo_title'] ) <= 70 ) {
