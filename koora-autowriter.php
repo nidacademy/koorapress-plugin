@@ -3,7 +3,7 @@
  * Plugin Name:       KooraPress Plugin
  * Plugin URI:        https://github.com/nidacademy/koorapress-plugin
  * Description:       Turns football RSS feeds into original, Rank Math-optimized news articles with AI (OpenRouter), branded featured images and safe source linking.
- * Version:           1.4.1
+ * Version:           1.4.2
  * Author:            Nid Academy
  * Author URI:        https://www.nidacademy.org
  * License:           GPL-2.0-or-later
@@ -16,7 +16,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'KAW_VERSION', '1.4.1' );
+define( 'KAW_VERSION', '1.4.2' );
 define( 'KAW_FILE', __FILE__ );
 define( 'KAW_DIR', plugin_dir_path( __FILE__ ) );
 define( 'KAW_URL', plugin_dir_url( __FILE__ ) );

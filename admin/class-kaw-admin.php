@@ -10,7 +10,7 @@ class KAW_Admin {
 	const SLUG = 'koora-autowriter';
 
 	/** Help under every Arabic voice picker. */
-	const VOICE_HELP = 'Arabic articles only. beIN SPORTS news desk: a one-sentence lead with the score and competition, short paragraphs, goals with minutes, round results and quote verbs. Edit it on the Prompts screen.';
+	const VOICE_HELP = 'Arabic articles only. Sport News: a one-sentence lead with the score and competition, short paragraphs, goals with minutes, round results and quote verbs. Edit it on the Prompts screen.';
 
 	public static function init() {
 		add_action( 'admin_menu', array( __CLASS__, 'menu' ) );
@@ -168,8 +168,13 @@ class KAW_Admin {
 			. '</p></div></div>';
 		echo '<div class="kaw-header-right">';
 		foreach ( KAW_Writer::automations() as $aid => $a ) {
-			echo '<span class="kaw-pill ' . ( $a['enabled'] ? 'is-on' : 'is-off' ) . '" title="' . esc_attr( $a['label'] ) . '"><span class="kaw-dot"></span>' . esc_html( $a['label'] ) . ': ' . ( $a['enabled'] ? 'On' : 'Off' ) . '</span>';
-			self::action_button( 'toggle_enabled', $a['enabled'] ? 'Pause' : 'Turn on', array( 'which' => $aid ), $a['enabled'] ? 'kaw-btn is-sm' : 'kaw-btn is-sm is-primary', $a['enabled'] ? 'controls-pause' : 'controls-play' );
+			// One switch per automation: shows whether it runs, and a click turns it on or off.
+			$on = ! empty( $a['enabled'] );
+			echo '<form class="kaw-inline" method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
+			echo '<input type="hidden" name="action" value="kaw_action"><input type="hidden" name="do" value="toggle_enabled"><input type="hidden" name="which" value="' . esc_attr( $aid ) . '">';
+			wp_nonce_field( 'kaw_toggle_enabled' );
+			echo '<button type="submit" class="kaw-toggle kaw-auto-switch' . ( $on ? ' is-on' : '' ) . '" role="switch" aria-checked="' . ( $on ? 'true' : 'false' ) . '" title="' . esc_attr( $a['label'] . ( $on ? ' is running. Click to pause it.' : ' is off. Click to turn it on.' ) ) . '">'
+				. '<span class="kaw-toggle-track"></span><span class="kaw-auto-name">' . esc_html( $a['label'] ) . '</span><span class="kaw-auto-state">' . ( $on ? 'On' : 'Off' ) . '</span></button></form>';
 		}
 		echo '</div></div>';
 
@@ -649,11 +654,11 @@ class KAW_Admin {
 			}
 
 			$meta = array();
-			if ( 'running' === $j->status ) {
-				$meta[] = esc_html( $j->step ) . '…';
-				$meta[] = esc_html( $dur );
-			} elseif ( 'queued' === $j->status ) {
-				$meta[] = 'Waiting to start';
+			if ( in_array( $j->status, array( 'running', 'queued' ), true ) || ( 'failed' === $j->status && ! in_array( (string) $j->step, array( '', 'Failed', 'Starting' ), true ) ) ) {
+				echo self::job_progress( $j ); // phpcs:ignore WordPress.Security.EscapeOutput -- escaped inside.
+			}
+			if ( 'running' === $j->status || 'queued' === $j->status ) {
+				// The progress bar says it all.
 			} elseif ( 'done' === $j->status ) {
 				$meta[] = 'Written in ' . esc_html( $dur );
 				$meta[] = '$' . esc_html( number_format( (float) $j->cost, 3 ) );
@@ -661,7 +666,10 @@ class KAW_Admin {
 			} elseif ( 'failed' === $j->status ) {
 				$meta[] = '<span class="kaw-job-err">' . esc_html( $j->message ) . '</span>';
 			}
-			echo '<div class="kaw-job-meta">' . implode( ' · ', $meta ) . '</div></div>';
+			if ( $meta ) {
+				echo '<div class="kaw-job-meta">' . implode( ' · ', $meta ) . '</div>';
+			}
+			echo '</div>';
 
 			echo '<div class="kaw-btn-row kaw-job-actions">';
 			if ( 'queued' === $j->status ) {
@@ -674,6 +682,74 @@ class KAW_Admin {
 			}
 			echo '</div></div>';
 		}
+	}
+
+	/**
+	 * Stage of the article a job step belongs to (index into job_stages()).
+	 * Steps are the texts given to KAW_Jobs::step().
+	 */
+	private static function job_stage( $step ) {
+		$map = array(
+			0 => array( 'Finding news', 'Reading the source' ),
+			1 => array( 'Sources found', 'Planning', 'Writing the article', 'Writing with another model', 'Trying the next model' ),
+			2 => array( 'Article written', 'Improving', 'Rewriting copied' ),
+			3 => array( 'Saving the post', 'Checking Rank Math' ),
+			4 => array( 'Post saved', 'Creating the featured image', 'Creating image' ),
+		);
+		foreach ( $map as $i => $starts ) {
+			foreach ( $starts as $s ) {
+				if ( 0 === strpos( (string) $step, $s ) ) {
+					return $i;
+				}
+			}
+		}
+		return 0;
+	}
+
+	private static function job_stages() {
+		return array( 'Sources', 'Writing', 'Polishing', 'Saving', 'Images' );
+	}
+
+	/** Segmented progress bar of a queued, running or failed job, with what is happening now. */
+	public static function job_progress( $j ) {
+		$payload = json_decode( (string) $j->payload, true );
+		$stages  = self::job_stages();
+		// No images asked for: the last stage is left out.
+		if ( is_array( $payload ) && isset( $payload['images'], $payload['featured'] ) && ! (int) $payload['images'] && 'none' === $payload['featured'] ) {
+			array_pop( $stages );
+		}
+		$secs     = max( 0, time() - strtotime( $j->created_at . ' UTC' ) ); // started_at restarts with every request.
+		$dur      = $secs >= 60 ? floor( $secs / 60 ) . 'm ' . ( $secs % 60 ) . 's' : $secs . 's';
+		$step     = (string) $j->step;
+		$resuming = 'queued' === $j->status && $j->started_at;
+		$started  = 'running' === $j->status || $resuming || 'failed' === $j->status;
+		$cur      = $started ? self::job_stage( $step ) : -1;
+		// Between requests the step can be general ("Continuing in a new request"): the saved stage knows better.
+		$saved = get_option( 'kaw_job_state_' . (int) $j->id );
+		$floor = array( 'story' => 1, 'text' => 2, 'saved' => 4 );
+		if ( $started && is_array( $saved ) && isset( $floor[ $saved['stage'] ?? '' ] ) ) {
+			$cur = max( $cur, $floor[ $saved['stage'] ] );
+		}
+		$cur = min( $cur, count( $stages ) - 1 );
+
+		if ( 'failed' === $j->status ) {
+			$now = 'Stopped while: ' . ( '' !== $step ? $step : 'starting' );
+		} elseif ( $resuming ) {
+			$now = 'Continuing in a new request';
+		} elseif ( 'queued' === $j->status ) {
+			$now = 'Waiting to start';
+		} else {
+			$now = ( '' !== $step ? $step : 'Starting' ) . '…';
+		}
+
+		$html = '<div class="kaw-prog is-' . esc_attr( $j->status ) . '" role="progressbar" aria-valuemin="0" aria-valuemax="' . count( $stages ) . '" aria-valuenow="' . max( 0, $cur ) . '" aria-valuetext="' . esc_attr( $now ) . '"><ol class="kaw-prog-steps">';
+		foreach ( $stages as $i => $label ) {
+			$state = $i < $cur ? 'is-done' : ( $i === $cur ? 'is-now' : '' );
+			$html .= '<li class="kaw-prog-step ' . $state . '"><span class="kaw-prog-bar"></span><span class="kaw-prog-label">' . esc_html( $label ) . '</span></li>';
+		}
+		$html .= '</ol><div class="kaw-prog-now"><span class="kaw-prog-text" title="' . esc_attr( $now ) . '">' . esc_html( $now ) . '</span>'
+			. ( 'failed' !== $j->status && $started ? '<span class="kaw-prog-time">' . esc_html( $dur ) . '</span>' : '' ) . '</div></div>';
+		return $html;
 	}
 
 	/** "Clear finished" in the Generation panel header (only when there is something to clear). */
@@ -747,6 +823,32 @@ class KAW_Admin {
 			. '<select data-kaw-sort><option value="name">Sort: name</option><option value="price">Sort: cheapest</option><option value="context">Sort: context</option></select></div>'
 			. '<div class="kaw-model-list" data-kaw-list role="listbox"></div><div class="kaw-model-foot" data-kaw-foot></div></div>'
 			. '<div class="kaw-model-info" data-kaw-info></div></div>';
+	}
+
+	/**
+	 * Ordered list of chosen models plus a "Load models" dropdown of OpenRouter's models
+	 * (only free or only paid ones). The hidden textarea keeps the saved value, one ID per line.
+	 *
+	 * @param string $kind 'free' or 'paid'.
+	 * @param float  $max  Paid price limit per 1M output tokens (0 = none), to flag dearer models.
+	 */
+	private static function multi_model_picker( $key, $kind, $value, $max = 0 ) {
+		$ids  = array_values( array_filter( preg_split( '/\s+/', (string) $value ) ) );
+		$rows = '';
+		foreach ( $ids as $id ) {
+			$rows .= '<li class="kaw-mm-row" data-id="' . esc_attr( $id ) . '"><span class="kaw-mm-num"></span><span class="kaw-model-main"><span class="kaw-model-name">' . esc_html( $id ) . '</span><span class="kaw-model-id">' . esc_html( $id ) . '</span></span></li>';
+		}
+		return '<div class="kaw-multi-picker" data-kaw-multi-picker data-kind="' . esc_attr( $kind ) . '" data-max="' . esc_attr( (string) $max ) . '">'
+			. '<textarea id="kaw-' . esc_attr( $key ) . '" name="' . self::name( $key ) . '" hidden data-kaw-mm-value>' . esc_textarea( implode( "\n", $ids ) ) . '</textarea>'
+			. '<ol class="kaw-mm-list" data-kaw-mm-list>' . $rows . '</ol>'
+			. '<p class="kaw-mm-empty" data-kaw-mm-empty' . ( $ids ? ' hidden' : '' ) . '>' . ( 'free' === $kind ? 'No models chosen: all free models are tried in OpenRouter’s order.' : 'No paid models chosen.' ) . '</p>'
+			. '<div class="kaw-mm-bar"><button type="button" class="kaw-btn" data-kaw-mm-load aria-expanded="false">' . self::icon( 'download' ) . '<span>Load models</span></button>'
+			. '<span class="kaw-mm-note" data-kaw-mm-note></span></div>'
+			. '<div class="kaw-model-panel kaw-mm-panel" hidden><div class="kaw-model-tools"><input type="search" placeholder="' . esc_attr( 'free' === $kind ? 'Search free models, e.g. gemma, llama' : 'Search paid models, e.g. claude, gemini' ) . '" data-kaw-search>'
+			. '<select data-kaw-sort><option value="name">Sort: name</option>' . ( 'paid' === $kind ? '<option value="price">Sort: cheapest</option>' : '' ) . '<option value="context">Sort: context</option></select>'
+			. '<button type="button" class="kaw-btn is-primary" data-kaw-mm-done>Done</button></div>'
+			. '<div class="kaw-model-list" data-kaw-list role="listbox" aria-multiselectable="true"></div><div class="kaw-model-foot" data-kaw-foot></div></div>'
+			. '</div>';
 	}
 
 	/** Image provider select + model box (the model list follows the provider). */
@@ -1471,15 +1573,15 @@ class KAW_Admin {
 
 		$free  = KAW_AI::free_models();
 		$fhelp = $free
-			? sprintf( 'Optional, one model ID per line. After them come all %d free OpenRouter models (the list updates by itself).', count( $free ) )
-			: 'Optional, one model ID per line. The free OpenRouter models follow (the list could not be loaded right now).';
-		self::field( 'Free models to try first', '<textarea id="kaw-switch_free_list" rows="2" dir="ltr" name="' . self::name( 'switch_free_list' ) . '" placeholder="' . esc_attr( $free ? $free[0] : 'google/gemma-4-31b-it:free' ) . '">' . esc_textarea( $s['switch_free_list'] ) . '</textarea>', $fhelp, 'kaw-switch_free_list' );
+			? sprintf( 'Optional. Tried first, from top to bottom; then all %d other free OpenRouter models.', count( $free ) )
+			: 'Optional. Tried first, from top to bottom; then the other free OpenRouter models.';
+		self::field( 'Free models to try first', self::multi_model_picker( 'switch_free_list', 'free', $s['switch_free_list'] ), $fhelp, 'kaw-switch_free_list' );
 
 		$paid  = KAW_AI::paid_models();
 		$all   = array_filter( preg_split( '/\s+/', (string) $s['switch_paid_list'] ) );
 		$skip  = array_diff( $all, $paid );
-		$phelp = 'One model ID per line, tried from top to bottom.' . ( $skip ? ' Skipped (not on OpenRouter or above the price limit): ' . implode( ', ', $skip ) . '.' : '' );
-		self::field( 'Paid models', '<textarea id="kaw-switch_paid_list" rows="4" dir="ltr" name="' . self::name( 'switch_paid_list' ) . '">' . esc_textarea( $s['switch_paid_list'] ) . '</textarea>', $phelp, 'kaw-switch_paid_list' );
+		$phelp = 'Tried from top to bottom.' . ( $skip ? ' Skipped (not on OpenRouter or above the price limit): ' . implode( ', ', $skip ) . '.' : '' );
+		self::field( 'Paid models', self::multi_model_picker( 'switch_paid_list', 'paid', $s['switch_paid_list'], (float) $s['switch_paid_max'] ), $phelp, 'kaw-switch_paid_list' );
 		self::field( 'Paid price limit', '<div class="kaw-inline-fields">$ ' . self::setting_num( 'switch_paid_max', 0, 1000, 0.05 ) . ' per 1M output tokens</div>', 'Paid models that cost more are never used. 0 = no limit.', 'kaw-switch_paid_max' );
 		self::field( 'Models per article', '<div class="kaw-inline-fields">up to ' . self::setting_num( 'switch_tries', 1, 10 ) . ' models</div>', 'Each model gets one retry with more room before the next is tried.', 'kaw-switch_tries' );
 		self::field( 'Pause a failed model', '<div class="kaw-inline-fields">' . self::setting_num( 'switch_cooldown', 0, 1440, 5 ) . ' minutes</div>', 'It is skipped during this time, unless no other model is left. 0 = never pause.', 'kaw-switch_cooldown' );

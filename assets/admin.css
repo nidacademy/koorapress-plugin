@@ -254,6 +254,44 @@ body.kaw-page #wpfooter a { color: #5d6570; }
 .kaw-model-info { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .kaw-model-info:empty { display: none; }
 
+/* Model switcher: chosen models in order + "Load models" dropdown. */
+.kaw-multi-picker { position: relative; container-type: inline-size; }
+.kaw-panel:has(.kaw-multi-picker) { overflow: visible; }
+.kaw-mm-list { margin: 0 0 8px; padding: 0; list-style: none; border: 1px solid var(--kaw-line2); border-radius: 10px; overflow: hidden; }
+.kaw-mm-list:empty { display: none; }
+.kaw-mm-row { display: flex; align-items: center; gap: 12px; margin: 0; padding: 8px 12px; border-bottom: 1px solid var(--kaw-line); background: var(--kaw-card); }
+.kaw-mm-row:last-child { border-bottom: 0; }
+.kaw-mm-num { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--kaw-card2); color: var(--kaw-muted); font-size: 11.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.kaw-mm-row .kaw-model-main { flex: 1; }
+.kaw-mm-meta { flex: none; display: flex; align-items: center; }
+.kaw-mm-meta:empty { display: none; }
+@container (max-width: 480px) {
+	.kaw-mm-meta .kaw-model-price { display: none; }
+	.kaw-mm-row { gap: 10px; padding: 8px 10px; }
+}
+.kaw-mm-acts { flex: none; display: flex; gap: 4px; }
+.kaw-app .kaw-mm-acts .kaw-icon-btn { width: 26px; height: 26px; }
+.kaw-app .kaw-mm-acts .kaw-icon-btn:disabled { opacity: .35; cursor: default; color: var(--kaw-muted); border-color: var(--kaw-line2); }
+.kaw-mm-empty { margin: 0 0 8px; color: var(--kaw-muted); font-size: 13px; }
+.kaw-mm-bar { display: flex; align-items: center; gap: 10px; }
+.kaw-app .kaw-mm-bar .kaw-btn { height: 34px; }
+.kaw-mm-note { font-size: 12.5px; color: #b91c1c; }
+.kaw-mm-note:empty { display: none; }
+.kaw-model-panel.kaw-mm-panel { top: 100%; margin-top: 6px; }
+.kaw-mm-panel { container: kawmm / inline-size; }
+@container kawmm (max-width: 480px) {
+	.kaw-mm-panel .kaw-model-tools { flex-wrap: wrap; }
+	.kaw-app .kaw-mm-panel .kaw-model-tools input { flex: 1 1 100%; }
+	.kaw-app .kaw-mm-panel .kaw-model-tools select { flex: 1; width: auto; }
+	.kaw-app .kaw-mm-item { flex-wrap: wrap; row-gap: 4px; }
+	.kaw-mm-item .kaw-model-meta { flex: 1 1 100%; flex-direction: row; justify-content: space-between; gap: 8px; padding-left: 30px; }
+}
+.kaw-app .kaw-mm-panel .kaw-model-tools .kaw-btn { flex: none; }
+.kaw-app .kaw-mm-item { justify-content: flex-start; }
+.kaw-mm-item .kaw-model-main { flex: 1; }
+.kaw-mm-check { flex: none; width: 18px; height: 18px; border: 1.5px solid var(--kaw-line2); border-radius: 5px; background: var(--kaw-card); }
+.kaw-mm-check.is-on { border-color: var(--kaw-accent); background: var(--kaw-accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 14px no-repeat; }
+
 /* Reset panel */
 .kaw-reset ul { margin: 6px 0 16px; padding-left: 18px; list-style: disc; color: var(--kaw-muted); }
 .kaw-reset li { margin: 3px 0; }
@@ -276,6 +314,26 @@ body.kaw-page #wpfooter a { color: #5d6570; }
 .kaw-job-meta { margin-top: 4px; font-size: 12px; color: var(--kaw-muted); }
 .kaw-job-err { color: #b91c1c; }
 .kaw-job.is-running { background: var(--kaw-accent-soft); }
+.kaw-job.is-new { animation: kaw-new 2.4s ease-out; }
+@keyframes kaw-new { 0%, 35% { box-shadow: inset 4px 0 0 var(--kaw-accent), 0 0 0 2px var(--kaw-accent); } 100% { box-shadow: inset 4px 0 0 transparent, 0 0 0 2px transparent; } }
+/* Generation panel: stages of the article being written. */
+.kaw-prog { margin-top: 10px; }
+.kaw-prog-steps { display: flex; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.kaw-prog-step { flex: 1; min-width: 0; margin: 0; }
+.kaw-prog-bar { display: block; height: 6px; border-radius: 3px; background: var(--kaw-line2); overflow: hidden; }
+.kaw-prog-step.is-done .kaw-prog-bar { background: var(--kaw-accent); }
+.kaw-prog-step.is-now .kaw-prog-bar { background: var(--kaw-accent) linear-gradient(90deg, rgba(255,255,255,.15) 0 25%, rgba(255,255,255,.55) 50%, rgba(255,255,255,.15) 75% 100%) 0 0 / 200% 100%; animation: kaw-prog 1.4s linear infinite; }
+.kaw-prog.is-queued .kaw-prog-step.is-now .kaw-prog-bar { opacity: .55; }
+.kaw-prog.is-failed .kaw-prog-step.is-now .kaw-prog-bar { background: #dc2626; animation: none; }
+@keyframes kaw-prog { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+.kaw-prog-label { display: block; margin-top: 5px; font-size: 11px; color: var(--kaw-faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kaw-prog-step.is-done .kaw-prog-label { color: var(--kaw-muted); }
+.kaw-prog-step.is-now .kaw-prog-label { color: var(--kaw-text); font-weight: 600; }
+.kaw-prog.is-failed .kaw-prog-step.is-now .kaw-prog-label { color: #b91c1c; }
+.kaw-prog-now { display: flex; align-items: baseline; gap: 8px; margin-top: 8px; font-size: 12px; color: var(--kaw-muted); }
+.kaw-prog-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kaw-prog-time { flex: none; font-variant-numeric: tabular-nums; color: var(--kaw-faint); }
+@media (prefers-reduced-motion: reduce) { .kaw-prog-step.is-now .kaw-prog-bar { animation: none; } }
 .kaw-spin { display: inline-block; width: 10px; height: 10px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: kaw-spin .8s linear infinite; }
 
 @media (max-width: 1100px) {
@@ -460,6 +518,17 @@ body.kaw-page #wpfooter a { color: #5d6570; }
 .kaw-app .kaw-toggle.is-on { border-color: var(--kaw-win); color: var(--kaw-win); background: var(--kaw-win-soft); }
 .kaw-toggle.is-on .kaw-toggle-track { background: var(--kaw-win); }
 .kaw-toggle.is-on .kaw-toggle-track::after { transform: translateX(16px); }
+.kaw-app .kaw-auto-switch { height: 34px; padding: 0 14px 0 8px; white-space: nowrap; }
+.kaw-auto-switch .kaw-auto-name { color: var(--kaw-text); }
+.kaw-auto-switch .kaw-auto-state { min-width: 22px; padding: 2px 8px; border-radius: 999px; background: var(--kaw-card3); color: var(--kaw-soft); font-size: 11.5px; font-weight: 700; text-align: center; }
+.kaw-auto-switch.is-on .kaw-auto-state { background: var(--kaw-win); color: #fff; }
+@media (max-width: 600px) {
+	.kaw-header-right { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr); }
+	.kaw-header-right .kaw-inline, .kaw-app .kaw-auto-switch { width: 100%; }
+	.kaw-app .kaw-auto-switch { gap: 8px; padding: 0 8px; }
+	.kaw-auto-switch .kaw-auto-name { overflow: hidden; text-overflow: ellipsis; }
+	.kaw-auto-switch .kaw-auto-state { margin-inline-start: auto; }
+}
 .kaw-sched-info { display: flex; align-items: center; gap: 8px; margin: 0 24px 18px; padding: 10px 14px; border-radius: 10px; font-size: 13px; background: var(--kaw-accent-soft); color: var(--kaw-soft); }
 .kaw-sched-info .dashicons { color: var(--kaw-accent); font-size: 18px; width: 18px; height: 18px; flex: none; }
 .kaw-sched-info.is-warn { background: var(--kaw-warn-soft); }

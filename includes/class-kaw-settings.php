@@ -162,7 +162,7 @@ class KAW_Settings {
 	public static function arabic_voices() {
 		return array(
 			'default' => 'Standard (the writing style only)',
-			'bein'    => 'beIN SPORTS news desk',
+			'bein'    => 'Sport News',
 		);
 	}
 

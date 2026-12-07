@@ -22,7 +22,7 @@ class KAW_Prompts {
 			'avoid'       => array( 'Avoid list (English)', 'Generic wording and repetitive patterns the AI must not use in English articles.', '' ),
 			'avoid_ar'    => array( 'Avoid list (Arabic)', 'Generic wording and repetitive patterns the AI must not use in Arabic articles.', '' ),
 			'language_ar' => array( 'Arabic rules', 'Added when articles are written in Arabic: names, digits, punctuation and keyword forms.', '' ),
-			'voice_bein'  => array( 'Arabic voice: beIN SPORTS news desk', 'Added after the Arabic rules when an article\'s Arabic voice is "beIN SPORTS news desk" (Generate → Article, or Automation → Article): wire-service lead, short paragraphs, minutes and round results, quote verbs.', '' ),
+			'voice_bein'  => array( 'Arabic voice: Sport News', 'Added after the Arabic rules when an article\'s Arabic voice is "Sport News" (Generate → Article, or Automation → Article): wire-service lead, short paragraphs, minutes and round results, quote verbs.', '' ),
 			'outline'     => array( 'Outline (long articles)', 'Plans the article before it is written, for Long and Very long articles.', '{target_words} {sections}' ),
 			'repair'      => array( 'Repair pass', 'The second pass that lengthens a short article or fixes the SEO title.', '' ),
 		);

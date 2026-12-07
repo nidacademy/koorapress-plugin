@@ -275,14 +275,18 @@ class KAW_Jobs {
 		global $wpdb;
 		delete_option( 'kaw_job_state_' . (int) $id );
 		self::keyword_done( $id, $status, $post_id, $message );
-		$wpdb->update( self::table(), array(
+		$row = array(
 			'status'      => $status,
 			'finished_at' => current_time( 'mysql', true ),
 			'message'     => mb_substr( (string) $message, 0, 1000 ),
 			'post_id'     => $post_id,
 			'cost'        => $cost,
-			'step'        => 'done' === $status ? 'Finished' : ( 'failed' === $status ? 'Failed' : ucfirst( $status ) ),
-		), array( 'id' => $id ) );
+		);
+		// A failed job keeps its last step, so the Generation panel can show where it stopped.
+		if ( 'failed' !== $status ) {
+			$row['step'] = 'done' === $status ? 'Finished' : ucfirst( $status );
+		}
+		$wpdb->update( self::table(), $row, array( 'id' => $id ) );
 	}
 
 	/** Called from the writer at each stage, shown live in the Generation panel. */

@@ -4,7 +4,7 @@ Tags: football, soccer, rss, ai, autoblog
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.4.1
+Stable tag: 1.4.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -75,6 +75,13 @@ This plugin connects to these services:
 The writing method in the default prompts is adapted from claude-blog by Daniel Agrici (MIT, https://github.com/AgriciDaniel/claude-blog) and the FLOW prompt library (CC BY 4.0, https://github.com/AgriciDaniel/flow), rewritten for football news.
 
 == Changelog ==
+
+= 1.4.2 =
+* The Arabic voice "beIN SPORTS news desk" is renamed "Sport News" (same prompt).
+* Header: each automation is an on/off switch that shows its state, instead of a status pill and a Turn on / Pause button.
+* Generation panel: a progress bar with the article's stages and what is happening now.
+* Articles shorter than their size's minimum (thin sources) are saved as drafts instead of failing.
+* Model switcher: free and paid models are picked from a "Load models" list instead of typed.
 
 = 1.4.1 =
 * Repeated paragraphs are removed: the length pass no longer pads articles by pasting their own text again.

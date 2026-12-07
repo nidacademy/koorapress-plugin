@@ -9,6 +9,7 @@ class KAW_Writer {
 	const MAX_OVERLAP = 0.15; // Max share of 8-word phrases copied from sources.
 	const LOCK        = 'kaw_generate_lock';
 	const REPAIR_WORDS = 640; // Our count runs ~2% above Rank Math's, so aim clear of its 600 floor.
+	const SHORT_FLOOR  = 200; // Below this the reply is broken, not just short: the article fails.
 
 	/**
 	 * Schedule of each automation: Fetch feeds and Bulk keywords run on their own,
@@ -368,6 +369,16 @@ class KAW_Writer {
 			return $check;
 		}
 
+		if ( self::is_short( $data, $s ) ) {
+			// Saved, but always as a draft so it is read before it goes out.
+			KAW_Logger::info( 'write', sprintf(
+				'The article has %d words, under the %d-word minimum of its size: the sources had no more facts, so it was kept short instead of padded. Saved as a draft to check.',
+				KAW_Text::word_count( $data['content_html'] ),
+				(int) $s['min_words']
+			) );
+			$s['publish_mode'] = 'draft';
+		}
+
 		KAW_Jobs::step( 'Saving the post' );
 		$post_id = self::save_post( $data, $story, $s, $categories, $ai, $links, $fixed ? (int) $fixed->term_id : 0 );
 		if ( is_wp_error( $post_id ) ) {
@@ -623,6 +634,11 @@ class KAW_Writer {
 		return $data;
 	}
 
+	/** Under the size's minimum (10% grace), but long enough to keep. */
+	private static function is_short( array $data, array $s ) {
+		return KAW_Text::word_count( $data['content_html'] ) < (int) floor( (int) $s['min_words'] * 0.9 );
+	}
+
 	private static function validate( $data, array $story, array $s ) {
 		if ( ! is_array( $data ) ) {
 			return new WP_Error( 'kaw_json', 'AI reply was not valid JSON.' );
@@ -633,9 +649,10 @@ class KAW_Writer {
 			}
 		}
 		$words = KAW_Text::word_count( $data['content_html'] );
-		// 10% grace so a near-miss isn't thrown away after paying for it.
-		if ( $words < (int) floor( (int) $s['min_words'] * 0.9 ) ) {
-			return new WP_Error( 'kaw_short', "Article too short ({$words} words)." );
+		// Shorter than the size's minimum is allowed (thin sources make short news; the
+		// prompt forbids padding), see self::is_short(). Only a near-empty reply fails.
+		if ( $words < self::SHORT_FLOOR ) {
+			return new WP_Error( 'kaw_short', sprintf( 'Article too short (%d words): the AI wrote almost nothing. Try again or choose another model.', $words ) );
 		}
 		$overlap = KAW_Text::overlap_ratio( $data['content_html'], self::source_text( $story ) );
 		if ( $overlap > self::MAX_OVERLAP ) {

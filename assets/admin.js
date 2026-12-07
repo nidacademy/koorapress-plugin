@@ -84,6 +84,7 @@
 	}
 
 	document.querySelectorAll( '[data-kaw-model-picker]' ).forEach( picker );
+	document.querySelectorAll( '[data-kaw-multi-picker]' ).forEach( multiPicker );
 	document.querySelectorAll( '[data-kaw-img-picker]' ).forEach( imagePicker );
 	providers();
 	notesToggle();
@@ -159,6 +160,36 @@
 			} );
 			wz.classList.add( 'is-ready' );
 
+			// Generate: after sending, the page reloads with an empty form, so start again at
+			// step 1 and point at the new article in the Generation panel.
+			if ( 'generate' === wz.dataset.kawWizard ) {
+				var gform = wz.querySelector( 'form' );
+				if ( gform ) {
+					gform.addEventListener( 'submit', function () {
+						try {
+							window.sessionStorage.setItem( key, '0' );
+							window.sessionStorage.setItem( 'kaw-gen-sent', '1' );
+						} catch ( e ) {}
+					} );
+				}
+				var sent = false;
+				try {
+					sent = '1' === window.sessionStorage.getItem( 'kaw-gen-sent' );
+					window.sessionStorage.removeItem( 'kaw-gen-sent' );
+				} catch ( e ) {}
+				if ( sent ) {
+					cur = 0;
+					var fresh = document.querySelector( '.kaw-job.is-queued, .kaw-job.is-running' );
+					if ( fresh ) {
+						fresh.classList.add( 'is-new' );
+						var r = fresh.getBoundingClientRect();
+						if ( r.top > window.innerHeight || r.bottom < 0 ) {
+							fresh.scrollIntoView( { block: 'center' } );
+						}
+					}
+				}
+			}
+
 			function go( i, scroll ) {
 				cur = Math.max( 0, Math.min( steps.length - 1, i ) );
 				var last = cur === steps.length - 1;
@@ -215,6 +246,7 @@
 					return strong ? strong.textContent.trim() : radio.value;
 				}
 				var parts = [];
+				var asked = false; // The field has a box to fill (an empty one shows "—", not its help text).
 				box.querySelectorAll( 'select' ).forEach( function ( s ) {
 					if ( s.closest( '.kaw-model-panel' ) ) {
 						return; // The model browser's own sort menu.
@@ -239,6 +271,7 @@
 						if ( inp.disabled ) {
 							return;
 						}
+						asked = true;
 						if ( inp.value ) {
 							parts.push( inp.value );
 						} else if ( /^(Default|Model)/.test( inp.placeholder ) ) {
@@ -251,6 +284,9 @@
 					var lines = v ? v.split( /\n+/ ).length : 0;
 					parts.push( ! v ? '—' : ( lines > 2 ? lines + ' lines' : ( v.length > 70 ? v.slice( 0, 70 ) + '…' : v ) ) );
 				} );
+				if ( ! parts.length && asked ) {
+					parts.push( '—' );
+				}
 				if ( ! parts.length ) {
 					parts.push( box.textContent.replace( /\s+/g, ' ' ).replace( /(Manage RSS feeds|Open Schedule) →/, '' ).trim() );
 				}
@@ -455,6 +491,256 @@
 				}
 			} );
 		} );
+	}
+
+	/**
+	 * Model switcher lists: chosen models in order (move up / down, remove) and a
+	 * "Load models" dropdown of OpenRouter's free or paid models with tick boxes.
+	 */
+	function multiPicker( root ) {
+		var kind   = root.dataset.kind;
+		var max    = parseFloat( root.dataset.max ) || 0;
+		var value  = root.querySelector( '[data-kaw-mm-value]' );
+		var listEl = root.querySelector( '[data-kaw-mm-list]' );
+		var empty  = root.querySelector( '[data-kaw-mm-empty]' );
+		var btn    = root.querySelector( '[data-kaw-mm-load]' );
+		var note   = root.querySelector( '[data-kaw-mm-note]' );
+		var panel  = root.querySelector( '.kaw-mm-panel' );
+		var search = panel.querySelector( '[data-kaw-search]' );
+		var sort   = panel.querySelector( '[data-kaw-sort]' );
+		var done   = panel.querySelector( '[data-kaw-mm-done]' );
+		var list   = panel.querySelector( '[data-kaw-list]' );
+		var foot   = panel.querySelector( '[data-kaw-foot]' );
+		var chosen = value.value.split( /\s+/ ).filter( Boolean );
+
+		function isFree( m ) {
+			return /:free$/.test( m.id );
+		}
+		function mine( m ) {
+			return 'free' === kind ? isFree( m ) : ! isFree( m ) && ( m.in > 0 || m.out > 0 );
+		}
+		function find( id ) {
+			return models ? models.find( function ( m ) {
+				return m.id === id;
+			} ) : null;
+		}
+		function money( v ) {
+			return '$' + ( v < 10 ? v.toFixed( 2 ) : v.toFixed( 1 ) );
+		}
+		function price( m ) {
+			return isFree( m ) ? 'Free' : money( m.in ) + ' / ' + money( m.out );
+		}
+		function ctx( n ) {
+			return n >= 1000000 ? ( n / 1000000 ).toFixed( n % 1000000 ? 1 : 0 ) + 'M' : Math.round( n / 1000 ) + 'K';
+		}
+		// "(free)" is on every free model's name; the list already says they are free.
+		function short( name ) {
+			return 'free' === kind ? name.replace( /\s*\(free\)\s*$/i, '' ) : name;
+		}
+		function tooDear( m ) {
+			return 'paid' === kind && max > 0 && m.out > max;
+		}
+
+		function iconBtn( icon, label, act ) {
+			var b = el( 'button', 'kaw-icon-btn' );
+			b.type = 'button';
+			b.dataset.act = act;
+			b.setAttribute( 'aria-label', label );
+			b.title = label;
+			var i = el( 'span', 'dashicons dashicons-' + icon );
+			i.setAttribute( 'aria-hidden', 'true' );
+			b.appendChild( i );
+			return b;
+		}
+
+		function save() {
+			value.value = chosen.join( '\n' );
+			value.dispatchEvent( new Event( 'change', { bubbles: true } ) );
+		}
+
+		function drawChosen() {
+			listEl.textContent = '';
+			chosen.forEach( function ( id, i ) {
+				var m   = find( id );
+				var row = el( 'li', 'kaw-mm-row' );
+				row.dataset.id = id;
+				row.appendChild( el( 'span', 'kaw-mm-num', String( i + 1 ) ) );
+				var main = el( 'span', 'kaw-model-main' );
+				main.appendChild( el( 'span', 'kaw-model-name', m ? short( m.name ) : id ) );
+				main.title = ( m ? m.name + ' · ' : '' ) + id;
+				main.appendChild( el( 'span', 'kaw-model-id', id ) );
+				row.appendChild( main );
+				var meta = el( 'span', 'kaw-mm-meta' );
+				if ( models && ! m ) {
+					meta.appendChild( el( 'span', 'kaw-badge is-amber', 'Not found' ) );
+					meta.title = 'Not on OpenRouter any more: the switcher skips it.';
+				} else if ( m && tooDear( m ) ) {
+					meta.appendChild( el( 'span', 'kaw-badge is-amber', 'Above limit' ) );
+					meta.title = 'Costs more than the paid price limit: the switcher skips it.';
+				} else if ( m && 'paid' === kind ) {
+					meta.appendChild( el( 'span', 'kaw-model-price', price( m ) ) );
+				}
+				row.appendChild( meta );
+				var acts = el( 'span', 'kaw-mm-acts' );
+				var up   = iconBtn( 'arrow-up-alt2', 'Move up', 'up' );
+				var down = iconBtn( 'arrow-down-alt2', 'Move down', 'down' );
+				up.disabled   = 0 === i;
+				down.disabled = i === chosen.length - 1;
+				acts.appendChild( up );
+				acts.appendChild( down );
+				acts.appendChild( iconBtn( 'no-alt', 'Remove', 'remove' ) );
+				row.appendChild( acts );
+				listEl.appendChild( row );
+			} );
+			empty.hidden = chosen.length > 0;
+		}
+
+		listEl.addEventListener( 'click', function ( e ) {
+			var b = e.target.closest( '[data-act]' );
+			if ( ! b ) {
+				return;
+			}
+			var id = b.closest( '.kaw-mm-row' ).dataset.id;
+			var i  = chosen.indexOf( id );
+			if ( 'remove' === b.dataset.act ) {
+				chosen.splice( i, 1 );
+			} else {
+				var j = 'up' === b.dataset.act ? i - 1 : i + 1;
+				if ( j < 0 || j >= chosen.length ) {
+					return;
+				}
+				chosen[ i ] = chosen[ j ];
+				chosen[ j ] = id;
+			}
+			save();
+			drawChosen();
+			if ( ! panel.hidden ) {
+				render();
+			}
+		} );
+
+		function render() {
+			var terms = search.value.trim().toLowerCase().split( /\s+/ ).filter( Boolean );
+			var rows  = models.filter( mine ).filter( function ( m ) {
+				var hay = ( m.id + ' ' + m.name ).toLowerCase();
+				return terms.every( function ( t ) {
+					return hay.indexOf( t ) !== -1;
+				} );
+			} );
+			if ( 'price' === sort.value ) {
+				rows.sort( function ( a, b ) {
+					return a.out - b.out || a.in - b.in;
+				} );
+			} else if ( 'context' === sort.value ) {
+				rows.sort( function ( a, b ) {
+					return b.context - a.context;
+				} );
+			}
+			list.textContent = '';
+			var shown = rows.slice( 0, 300 );
+			shown.forEach( function ( m ) {
+				var on  = chosen.indexOf( m.id ) !== -1;
+				var row = el( 'button', 'kaw-model-item kaw-mm-item' + ( on ? ' is-selected' : '' ) );
+				row.type = 'button';
+				row.setAttribute( 'role', 'option' );
+				row.setAttribute( 'aria-selected', on ? 'true' : 'false' );
+				row.dataset.id = m.id;
+				row.appendChild( el( 'span', 'kaw-mm-check' + ( on ? ' is-on' : '' ) ) );
+				var left = el( 'span', 'kaw-model-main' );
+				left.appendChild( el( 'span', 'kaw-model-name', short( m.name ) ) );
+				left.appendChild( el( 'span', 'kaw-model-id', m.id ) );
+				row.appendChild( left );
+				var right = el( 'span', 'kaw-model-meta' );
+				right.appendChild( el( 'span', 'kaw-model-price', price( m ) ) );
+				right.appendChild( el( 'span', 'kaw-model-ctx', ( m.context ? ctx( m.context ) + ' context' : '' ) + ( tooDear( m ) ? ' · above limit' : '' ) + ( ! m.json ? ' · no JSON mode' : '' ) ) );
+				row.appendChild( right );
+				list.appendChild( row );
+			} );
+			if ( ! rows.length ) {
+				list.appendChild( el( 'div', 'kaw-model-empty', search.value ? 'No models match “' + search.value + '”.' : 'No models found.' ) );
+			}
+			foot.textContent = chosen.length + ' chosen · ' + rows.length + ' ' + kind + ' models' + ( rows.length > shown.length ? ' (first ' + shown.length + ' shown; search to narrow)' : '' ) + ( 'paid' === kind ? ' · prices per 1M tokens (input / output)' : '' );
+		}
+
+		list.addEventListener( 'click', function ( e ) {
+			var row = e.target.closest( '.kaw-mm-item' );
+			if ( ! row ) {
+				return;
+			}
+			var i = chosen.indexOf( row.dataset.id );
+			if ( i === -1 ) {
+				chosen.push( row.dataset.id );
+			} else {
+				chosen.splice( i, 1 );
+			}
+			save();
+			drawChosen();
+			render();
+		} );
+
+		function setOpen( on ) {
+			panel.hidden = ! on;
+			btn.setAttribute( 'aria-expanded', on ? 'true' : 'false' );
+			if ( on ) {
+				render();
+				search.focus();
+			}
+		}
+
+		function label( text ) {
+			btn.querySelector( 'span:last-child' ).textContent = text;
+		}
+
+		btn.addEventListener( 'click', function () {
+			if ( models ) {
+				setOpen( panel.hidden );
+				return;
+			}
+			btn.disabled = true;
+			label( 'Loading…' );
+			note.textContent = '';
+			fetchModels( false )
+				.then( function () {
+					drawChosen();
+					setOpen( true );
+				} )
+				.catch( function ( err ) {
+					note.textContent = 'Could not load models: ' + err.message;
+				} )
+				.finally( function () {
+					btn.disabled = false;
+					label( 'Load models' );
+				} );
+		} );
+
+		done.addEventListener( 'click', function () {
+			setOpen( false );
+			btn.focus();
+		} );
+		search.addEventListener( 'input', render );
+		sort.addEventListener( 'change', render );
+		search.addEventListener( 'keydown', function ( e ) {
+			if ( 'Escape' === e.key || 'Enter' === e.key ) {
+				// Enter must not submit the settings form.
+				e.preventDefault();
+				if ( 'Escape' === e.key ) {
+					setOpen( false );
+					btn.focus();
+				}
+			}
+		} );
+		document.addEventListener( 'click', function ( e ) {
+			// composedPath(): ticking redraws the list, so e.target may already be detached.
+			if ( ! panel.hidden && e.composedPath().indexOf( root ) === -1 ) {
+				setOpen( false );
+			}
+		} );
+
+		drawChosen();
+		// Show names and prices of models already chosen (the list is cached on the server).
+		if ( chosen.length ) {
+			fetchModels( false ).then( drawChosen ).catch( function () {} );
+		}
 	}
 
 	function picker( root ) {

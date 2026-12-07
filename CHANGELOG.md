@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.2
+
+- **The Arabic voice "beIN SPORTS news desk" is now called "Sport News"** on Generate, Automation and the Prompts screen. Only the name changed: articles that use it, and the prompt itself, are the same.
+- **Automation switches in the header.** "Fetch feeds: Off" with a Turn on / Pause button is now one switch per automation that shows its state (green track and **On**, or grey and **Off**); clicking it turns the automation on or off. On phones they sit one per row.
+- **Generate starts fresh after sending.** The wizard used to reopen on "Review & generate" with an empty form (the Keyword row showed its help text). It now goes back to step 1 and the new article is highlighted in the Generation panel. Empty answers show "—" in the review.
+- **Generation panel: progress bar.** A job being written shows its stages (Sources, Writing, Polishing, Saving, Images) as a bar: finished stages filled, the current one moving, and what is happening now under it ("Writing with another model (2 of 4): …", "Continuing in a new request"), with the time since it was queued. A failed job shows the stage where it stopped, in red.
+- **Short news is saved, not thrown away.** "Article too short" stopped every article under 90% of its size's minimum (585 words for Medium), even when the sources simply had no more facts and the prompt forbids padding, so the cost was spent and nothing was saved. Such an article is now saved, always as a draft, with a note in Logs. Only a reply under 200 words still fails.
+- **Model switcher: model pickers.** "Free models to try first" and "Paid models" are no longer text boxes. Each shows the chosen models in order (move up, move down, remove) with their names and prices, and a **Load models** button opens a searchable list of OpenRouter's free or paid models where you tick the ones you want. Paid models above the price limit, and chosen models no longer on OpenRouter, are flagged.
+
 ## 1.4.1
 
 - **No more repeated paragraphs.** The length pass asked the model to make a short article longer, and small models did it by pasting their own paragraphs again (one test article repeated 10 paragraphs under a new heading). Paragraphs that repeat earlier text are now removed from the reply before its length is counted, the length prompt forbids repeating or retelling, and every article is checked once more for repeats before it is saved. A heading left empty is removed too. An article that only reaches its minimum length by repeating itself now fails as too short instead of being saved padded.
