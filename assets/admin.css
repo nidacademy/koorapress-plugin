@@ -652,3 +652,14 @@ body.kaw-page #wpfooter a { color: #5d6570; }
 .kaw-mylink select { grid-area: rel; }
 .kaw-mylink .kaw-mylink-x { grid-area: x; }
 @media (max-width: 1100px) { .kaw-mylink { grid-template-columns: minmax(0, 1fr) 120px 30px; } }
+
+/* 1.4.3: plain status under the header: is automatic writing on, and what each automation does next. */
+.kaw-status { display: flex; align-items: flex-start; gap: 12px; margin: 0 0 16px; padding: 12px 16px; border: 1px solid var(--kaw-line); border-radius: var(--kaw-radius); background: var(--kaw-card); }
+.kaw-status.is-on { border-color: rgba(22, 163, 74, .3); background: var(--kaw-win-soft); }
+.kaw-status-dot { flex: none; width: 10px; height: 10px; margin-top: 5px; border-radius: 50%; background: var(--kaw-faint); }
+.kaw-status.is-on .kaw-status-dot { background: var(--kaw-win); box-shadow: 0 0 0 4px rgba(22, 163, 74, .18); }
+.kaw-status-title { display: block; font-size: 14px; color: var(--kaw-text); }
+.kaw-status.is-on .kaw-status-title { color: #166534; }
+.kaw-status-line { display: block; margin-top: 3px; font-size: 13px; line-height: 1.5; color: var(--kaw-soft); }
+.kaw-status-line.is-off { color: var(--kaw-muted); }
+.kaw-status-line strong { color: var(--kaw-text); }

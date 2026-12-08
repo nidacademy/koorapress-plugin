@@ -177,6 +177,7 @@ class KAW_Admin {
 				. '<span class="kaw-toggle-track"></span><span class="kaw-auto-name">' . esc_html( $a['label'] ) . '</span><span class="kaw-auto-state">' . ( $on ? 'On' : 'Off' ) . '</span></button></form>';
 		}
 		echo '</div></div>';
+		self::status_bar( $s );
 
 		// Placeholder h1 keeps WP admin notices from jumping above the header.
 		echo '<h1 class="screen-reader-text">KooraPress Plugin</h1>';
@@ -193,6 +194,54 @@ class KAW_Admin {
 		if ( ! KAW_Settings::api_key() && '-settings' !== $current ) {
 			echo '<div class="kaw-notice is-warning">' . self::icon( 'warning' ) . '<span>OpenRouter API key is missing. <a href="' . esc_url( admin_url( 'admin.php?page=' . self::SLUG . '-settings' ) ) . '">Add it in Settings</a> to start writing articles.</span></div>';
 		}
+	}
+
+	/** "today at 14:30", "tomorrow at 07:00" or "Wed 9 Dec at 07:00" (site time). */
+	private static function when( $ts ) {
+		$day = wp_date( 'Y-m-d', $ts );
+		$at  = wp_date( 'H:i', $ts );
+		if ( wp_date( 'Y-m-d' ) === $day ) {
+			return 'today at ' . $at;
+		}
+		if ( wp_date( 'Y-m-d', time() + DAY_IN_SECONDS ) === $day ) {
+			return 'tomorrow at ' . $at;
+		}
+		return wp_date( 'D j M', $ts ) . ' at ' . $at;
+	}
+
+	/**
+	 * One plain line under the header on every screen: is automatic writing on, and for each automation
+	 * how many articles a day, in which hours, what happens to them and when the next one comes.
+	 */
+	private static function status_bar( array $s ) {
+		$saves = array( 'draft' => 'saved as drafts', 'pending' => 'sent for review', 'publish' => 'published right away', 'schedule' => 'scheduled', 'future' => 'scheduled' );
+		$mode  = array( 'feeds' => 'publish_mode', 'keywords' => 'kw_publish_mode' );
+		$lines = array();
+		$any   = false;
+		foreach ( KAW_Writer::automations() as $aid => $a ) {
+			if ( empty( $a['enabled'] ) ) {
+				$lines[] = '<span class="kaw-status-line is-off"><b>' . esc_html( $a['label'] ) . ':</b> off</span>';
+				continue;
+			}
+			$any   = true;
+			$per   = max( 0, (int) $a['per_day'] );
+			$today = (int) KAW_Jobs::count_today( $a['source'] );
+			if ( $per && $today >= $per ) {
+				$d = new DateTime( 'tomorrow', wp_timezone() );
+				$d->setTime( (int) $a['start'], 0 );
+				$next = $d->getTimestamp();
+			} else {
+				$next = (int) KAW_Schedule::next_write( $aid );
+			}
+			$m       = (string) ( $s[ $mode[ $aid ] ] ?? 'draft' );
+			$text    = sprintf( '%1$s of %2$s written today, %3$02d:00–%4$02d:00, %5$s.', $today, $per, (int) $a['start'], min( 24, (int) $a['end'] ), $saves[ $m ] ?? $m );
+			$lines[] = '<span class="kaw-status-line"><b>' . esc_html( $a['label'] ) . ':</b> ' . esc_html( $text )
+				. ( $next ? ' <strong>Next article ' . esc_html( self::when( $next ) ) . '.</strong>' : '' ) . '</span>';
+		}
+		echo '<div class="kaw-status' . ( $any ? ' is-on' : '' ) . '"><span class="kaw-status-dot" aria-hidden="true"></span><div>'
+			. '<b class="kaw-status-title">' . ( $any ? 'Automatic writing is ON' : 'Automatic writing is OFF' ) . '</b>'
+			. ( $any ? '' : '<span class="kaw-status-line">Articles are written only when you use Generate. Turn on News feeds or Keyword list with the switches above.</span>' )
+			. implode( '', $lines ) . '</div></div>';
 	}
 
 	private static function close_page() {
@@ -325,7 +374,7 @@ class KAW_Admin {
 				$r   = KAW_Keywords::add_many( $list );
 				$msg = sprintf( '%d keywords added%s.', $r['added'], $r['skipped'] ? sprintf( ', %d skipped (already in the list)', $r['skipped'] ) : '' );
 				if ( ! KAW_Settings::get( 'kw_enabled' ) ) {
-					$msg .= ' Turn on the Bulk keywords automation above to have them written.';
+					$msg .= ' Turn on the Keyword list automation above to have them written.';
 				}
 				break;
 
@@ -399,7 +448,7 @@ class KAW_Admin {
 
 			case 'toggle_enabled':
 				$key       = 'keywords' === ( $_POST['which'] ?? '' ) ? 'kw_enabled' : 'enabled';
-				$label     = 'kw_enabled' === $key ? 'Bulk keywords' : 'Fetch feeds';
+				$label     = 'kw_enabled' === $key ? 'Keyword list' : 'News feeds';
 				$s         = KAW_Settings::all();
 				$s[ $key ] = empty( $s[ $key ] ) ? 1 : 0;
 				update_option( KAW_Settings::OPTION, $s, false );
@@ -1265,7 +1314,7 @@ class KAW_Admin {
 		if ( ! $posts ) {
 			self::empty_state( 'calendar-alt', 'Nothing scheduled', 'Posts appear here when an automation uses “After writing: Schedule”.' );
 		} else {
-			$labels = array( 'feeds' => 'Fetch feeds', 'keywords' => 'Bulk keywords', 'manual' => 'Generate' );
+			$labels = array( 'feeds' => 'News feeds', 'keywords' => 'Keyword list', 'manual' => 'Generate' );
 			echo '<table class="kaw-table"><thead><tr><th>When</th><th>Post</th><th></th></tr></thead><tbody>';
 			foreach ( $posts as $p ) {
 				$ts      = strtotime( $p->post_date_gmt . ' UTC' );

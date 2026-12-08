@@ -101,7 +101,7 @@ class KAW_Keywords {
 		$order = 'random' === $s['kw_order'] ? 'RAND()' : 'id ASC';
 		$row   = $wpdb->get_row( 'SELECT * FROM ' . self::table() . " WHERE status = 'pending' ORDER BY {$order} LIMIT 1" );
 		if ( ! $row ) {
-			return new WP_Error( 'kaw_empty', 'No keywords left to write. Upload more under Automation → Bulk keywords.' );
+			return new WP_Error( 'kaw_empty', 'No keywords left to write. Upload more under Automation → Keyword list.' );
 		}
 		$types   = KAW_Generate::types();
 		$payload = array(

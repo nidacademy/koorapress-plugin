@@ -19,7 +19,7 @@ class KAW_Writer {
 		$s = KAW_Settings::all();
 		return array(
 			'feeds'    => array(
-				'label'   => 'Fetch feeds',
+				'label'   => 'News feeds',
 				'source'  => 'auto',
 				'enabled' => ! empty( $s['enabled'] ),
 				'per_day' => (int) $s['posts_per_day'],
@@ -27,7 +27,7 @@ class KAW_Writer {
 				'end'     => (int) $s['active_end'],
 			),
 			'keywords' => array(
-				'label'   => 'Bulk keywords',
+				'label'   => 'Keyword list',
 				'source'  => 'keyword',
 				'enabled' => ! empty( $s['kw_enabled'] ),
 				'per_day' => (int) $s['kw_per_day'],
