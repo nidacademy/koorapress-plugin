@@ -1054,3 +1054,25 @@
 		} );
 	}
 } )();
+
+/* Copy buttons (data-kaw-copy): copy the text, then say so on the button for a moment. */
+document.addEventListener( 'click', function ( e ) {
+	var b = e.target.closest && e.target.closest( '[data-kaw-copy]' );
+	if ( ! b ) { return; }
+	var text = b.getAttribute( 'data-kaw-copy' );
+	var done = function () { var old = b.textContent; b.textContent = 'Copied'; setTimeout( function () { b.textContent = old; }, 1500 ); };
+	var fallback = function () {
+		var ta = document.createElement( 'textarea' );
+		ta.value = text; ta.setAttribute( 'readonly', '' ); ta.style.position = 'fixed'; ta.style.opacity = '0';
+		document.body.appendChild( ta ); ta.select();
+		var ok = false;
+		try { ok = document.execCommand( 'copy' ); } catch ( err ) {}
+		ta.remove();
+		if ( ok ) { done(); } else { b.textContent = 'Select and copy'; }
+	};
+	if ( navigator.clipboard && window.isSecureContext ) {
+		navigator.clipboard.writeText( text ).then( done, fallback );
+	} else {
+		fallback();
+	}
+} );

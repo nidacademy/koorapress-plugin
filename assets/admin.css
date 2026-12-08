@@ -663,3 +663,12 @@ body.kaw-page #wpfooter a { color: #5d6570; }
 .kaw-status-line { display: block; margin-top: 3px; font-size: 13px; line-height: 1.5; color: var(--kaw-soft); }
 .kaw-status-line.is-off { color: var(--kaw-muted); }
 .kaw-status-line strong { color: var(--kaw-text); }
+
+/* 1.4.4: server cron job setup steps and copy button (Schedule → Publishing health). */
+.kaw-cron-steps { margin: 10px 0 0; padding-inline-start: 20px; font-size: 13px; line-height: 1.55; color: var(--kaw-soft); }
+.kaw-cron-steps li { margin: 0 0 8px; }
+.kaw-cron-cmd { display: flex; align-items: flex-start; gap: 8px; margin-top: 6px; }
+.kaw-cron-cmd .kaw-code-block { flex: 1; min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.kaw-cron-cmd .kaw-btn { flex: none; }
+.kaw-cron-more { margin-top: 8px; font-size: 13px; }
+.kaw-cron-more summary { cursor: pointer; color: var(--kaw-accent); }

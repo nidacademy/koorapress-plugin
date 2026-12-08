@@ -244,6 +244,29 @@ class KAW_Admin {
 			. implode( '', $lines ) . '</div></div>';
 	}
 
+	/**
+	 * Server cron job row: "Working" with its last run once the plugin has seen it, otherwise
+	 * (or when it stopped) step-by-step setup with the command and a Copy button.
+	 */
+	private static function cron_help( array $h ) {
+		$cmd  = '<div class="kaw-cron-cmd"><code class="kaw-code-block">' . esc_html( $h['command'] ) . '</code>'
+			. '<button type="button" class="kaw-btn is-sm" data-kaw-copy="' . esc_attr( $h['command'] ) . '">Copy</button></div>';
+		if ( $h['server_ok'] ) {
+			return '<span class="kaw-badge is-green">Working</span> <span class="kaw-sub">Last run ' . esc_html( human_time_diff( $h['server_cron'] ) ) . ' ago.</span>'
+				. '<details class="kaw-cron-more"><summary>Show the command</summary>' . $cmd . '</details>';
+		}
+		$state = $h['server_cron']
+			? '<span class="kaw-badge is-red">Stopped</span> <span class="kaw-sub">Last run ' . esc_html( human_time_diff( $h['server_cron'] ) ) . ' ago. Check the job in your hosting panel.</span>'
+			: '<span class="kaw-badge is-amber">Not set up yet</span> <span class="kaw-sub">Recommended: it makes scheduled posts go out on time.</span>';
+		return $state . '<ol class="kaw-cron-steps">'
+			. '<li>Open your hosting panel\'s <b>Cron Jobs</b> page. Hostinger: hPanel → Websites → your site → Advanced → Cron Jobs. cPanel: Advanced → Cron Jobs.</li>'
+			. '<li>Choose <b>Custom</b> (not PHP).</li>'
+			. '<li>In <b>Command to Run</b>, paste this command:' . $cmd . '</li>'
+			. '<li>Set <b>Minute</b> to <b>Every 5 minutes (*/5)</b>. Leave Hour, Day, Month and Weekday on <b>Every…</b> (*).</li>'
+			. '<li>Click <b>Save</b>. Within 5 minutes this row turns green and says <b>Working</b>.</li>'
+			. '</ol>';
+	}
+
 	private static function close_page() {
 		echo '</div>';
 	}
@@ -1339,8 +1362,14 @@ class KAW_Admin {
 		echo '<div class="kaw-panel-body is-flush">';
 		self::field( 'Missed posts', $h['missed'] ? '<span class="kaw-badge is-red">' . (int) $h['missed'] . ' missed</span>' : '<span class="kaw-badge is-green">None</span>', 'KooraPress Plugin publishes missed posts automatically when you open the admin or at its next check.' );
 		self::field( 'Last automation check', $h['last_tick'] ? esc_html( human_time_diff( $h['last_tick'] ) ) . ' ago' . ( $h['late'] ? ' <span class="kaw-badge is-amber">Late</span>' : '' ) : '<span class="kaw-badge">Not yet</span>', 'Runs every 15 minutes when WordPress\'s timer is working.' );
-		self::field( 'WP-Cron', $h['wp_cron_off'] ? '<span class="kaw-badge is-blue">Run by a server cron job</span>' : '<span class="kaw-badge is-amber">Runs only when someone visits</span>', $h['wp_cron_off'] ? 'DISABLE_WP_CRON is set: make sure the server cron job below exists.' : 'With page caching, visits may not trigger it. A server cron job makes publishing exact.' );
-		self::field( 'Server cron job', '<code class="kaw-code-block">' . esc_html( $h['command'] ) . '</code>', 'Hostinger: hPanel → Advanced → Cron Jobs → run this command every 5 minutes.' );
+		if ( $h['server_ok'] ) {
+			self::field( 'WP-Cron', '<span class="kaw-badge is-green">Run by your server cron job</span>', 'Scheduled posts and automations run on time, even when nobody visits.' );
+		} elseif ( $h['wp_cron_off'] ) {
+			self::field( 'WP-Cron', '<span class="kaw-badge is-red">Not running</span>', 'DISABLE_WP_CRON is set, so WordPress only runs its timer from a server cron job, and none has run recently. Set one up below.' );
+		} else {
+			self::field( 'WP-Cron', '<span class="kaw-badge is-amber">Runs only when someone visits</span>', 'With page caching, visits may not trigger it. A server cron job makes publishing exact.' );
+		}
+		self::field( 'Server cron job', self::cron_help( $h ) );
 		echo '</div></section>';
 		echo '</div></div>';
 		self::close_page();

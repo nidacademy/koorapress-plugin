@@ -3,7 +3,7 @@
  * Plugin Name:       KooraPress Plugin
  * Plugin URI:        https://github.com/nidacademy/koorapress-plugin
  * Description:       Turns football RSS feeds into original, Rank Math-optimized news articles with AI (OpenRouter), branded featured images and safe source linking.
- * Version:           1.4.3
+ * Version:           1.4.4
  * Author:            Nid Academy
  * Author URI:        https://www.nidacademy.org
  * License:           GPL-2.0-or-later
@@ -16,7 +16,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'KAW_VERSION', '1.4.3' );
+define( 'KAW_VERSION', '1.4.4' );
 define( 'KAW_FILE', __FILE__ );
 define( 'KAW_DIR', plugin_dir_path( __FILE__ ) );
 define( 'KAW_URL', plugin_dir_url( __FILE__ ) );
@@ -68,6 +68,12 @@ function kaw_activate() {
 }
 
 add_action( 'plugins_loaded', function () {
+	// A wp-cron.php run that WordPress did not start itself (its own calls say "WordPress/…") comes from a
+	// server cron job: remember when, so the Schedule screen can say the job works.
+	if ( wp_doing_cron() && 0 !== strpos( (string) ( $_SERVER['HTTP_USER_AGENT'] ?? '' ), 'WordPress/' ) // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
+		&& time() - (int) get_option( 'kaw_server_cron', 0 ) > MINUTE_IN_SECONDS ) {
+		update_option( 'kaw_server_cron', time(), false );
+	}
 	if ( get_option( 'kaw_db_version' ) !== KAW_DB::VERSION ) {
 		KAW_DB::install();
 	}

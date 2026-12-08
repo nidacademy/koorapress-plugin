@@ -257,8 +257,11 @@ class KAW_Schedule {
 	/** Health of WordPress's scheduler, for the Schedule screen. */
 	public static function health() {
 		$last = (int) get_option( 'kaw_last_tick', 0 );
+		$srv  = (int) get_option( 'kaw_server_cron', 0 );
 		$s    = KAW_Settings::all();
 		return array(
+			'server_cron' => $srv,                                                  // Last run of a server cron job (0 = never seen).
+			'server_ok'   => $srv && time() - $srv < 20 * MINUTE_IN_SECONDS,        // Seen recently: the job works.
 			'wp_cron_off' => defined( 'DISABLE_WP_CRON' ) && DISABLE_WP_CRON,
 			'last_tick'   => $last,
 			'late'        => ( ! empty( $s['enabled'] ) || ! empty( $s['kw_enabled'] ) ) && ( ! $last || time() - $last > 40 * MINUTE_IN_SECONDS ),

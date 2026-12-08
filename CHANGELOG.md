@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.4
+
+- **Server cron job, explained.** Schedule → Publishing health now notices a server cron job by itself (a call to wp-cron.php that WordPress did not start) and shows **Working** with its last run, and the WP-Cron row turns green. Until then, it shows the steps: open your hosting panel's Cron Jobs page (Hostinger or cPanel), choose Custom, paste the command (with a **Copy** button), set Minute to every 5 minutes, Save. If the job stops, the row says **Stopped** with its last run.
+
 ## 1.4.3
 
 - **Clear automation status.** Every screen now has a line under the header that says **Automatic writing is ON** (green) or **OFF**, and for each automation, in plain words: how many articles it has written today out of its daily number, its hours, whether its articles are saved as drafts, scheduled or published, and when the next one comes ("Next article today at 14:30"). When nothing is on, it says articles are only written from Generate.
