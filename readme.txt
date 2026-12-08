@@ -4,7 +4,7 @@ Tags: football, soccer, rss, ai, autoblog
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.4.4
+Stable tag: 1.4.5
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -72,6 +72,9 @@ This plugin connects to these services:
 The writing method in the default prompts is adapted from claude-blog by Daniel Agrici (MIT, https://github.com/AgriciDaniel/claude-blog) and the FLOW prompt library (CC BY 4.0, https://github.com/AgriciDaniel/flow), rewritten for football news.
 
 == Changelog ==
+
+= 1.4.5 =
+* With After writing set to Schedule and posting times on the Schedule page, each posting time gets one article, written about 45 minutes before it. The Automation screen shows articles per day and the times from the schedule.
 
 = 1.4.4 =
 * Schedule → Publishing health notices a server cron job by itself: it shows "Working" with the last run, or step-by-step setup (Hostinger and cPanel) with the command and a Copy button.

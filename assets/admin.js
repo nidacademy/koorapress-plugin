@@ -240,6 +240,10 @@
 				if ( ! box ) {
 					return '';
 				}
+				var fixed = box.querySelector( '[data-kaw-review]' ); // A read-only value with its own short form.
+				if ( fixed ) {
+					return fixed.getAttribute( 'data-kaw-review' );
+				}
 				var radio = box.querySelector( 'input[type=radio]:checked' );
 				if ( radio ) {
 					var strong = radio.closest( 'label' ).querySelector( 'strong' );
@@ -301,6 +305,10 @@
 				box.textContent = '';
 				steps.slice( 0, -1 ).forEach( function ( st, i ) {
 					var fields = [].slice.call( st.querySelectorAll( '.kaw-field' ) ).filter( function ( f ) {
+						var pub = f.closest( '.kaw-pub' );
+						if ( pub && f.closest( pub.classList.contains( 'is-plan' ) ? '.kaw-pub-hand' : '.kaw-pub-plan' ) ) {
+							return false; // The Publishing values not in use.
+						}
 						return ! f.closest( '[hidden]' );
 					} );
 					if ( ! fields.length && ! st.dataset.summary ) {
@@ -1074,5 +1082,16 @@ document.addEventListener( 'click', function ( e ) {
 		navigator.clipboard.writeText( text ).then( done, fallback );
 	} else {
 		fallback();
+	}
+} );
+
+/* Publishing step: choosing "Schedule" while posting times exist shows the values from the schedule;
+   Draft or Publish shows the hand-set articles per day and writing hours. */
+document.addEventListener( 'change', function ( e ) {
+	var r = e.target;
+	if ( ! r || 'radio' !== r.type || ! /\[(kw_)?publish_mode\]$/.test( r.name ) ) { return; }
+	var box = r.closest( '.kaw-pub' );
+	if ( box && box.hasAttribute( 'data-kaw-plan' ) ) {
+		box.classList.toggle( 'is-plan', 'schedule' === r.value );
 	}
 } );

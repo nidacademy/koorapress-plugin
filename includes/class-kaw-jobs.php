@@ -22,6 +22,11 @@ class KAW_Jobs {
 	/** Job id being processed in this request (for step updates). */
 	private static $current = 0;
 
+	/** Id of the job being written in this request, or 0. */
+	public static function current_id() {
+		return (int) self::$current;
+	}
+
 	/** True while the worker starts the next request itself. */
 	private static $handing_over = false;
 

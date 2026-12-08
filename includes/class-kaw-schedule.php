@@ -8,6 +8,7 @@ defined( 'ABSPATH' ) || exit;
 class KAW_Schedule {
 
 	const CATCHUP_EVERY = 300; // Seconds between automatic catch-up checks.
+	const LEAD          = 2700; // With posting times, each article is written this long (45 min) before its time.
 
 	/** Weekdays in the site's week order (Settings → General → Week starts on). @return int[] PHP "w" numbers, 0 = Sunday. */
 	public static function days() {
@@ -111,12 +112,105 @@ class KAW_Schedule {
 	}
 
 	/**
+	 * Posting time the next article of this automation is written for (plan mode), or 0.
+	 * Skips times already filled by a scheduled post and times claimed by an article that is
+	 * still being written or failed (one try per time).
+	 */
+	public static function next_plan_slot( $auto ) {
+		if ( ! self::uses_plan( $auto ) ) {
+			return 0;
+		}
+		return self::next_slot( self::plan( $auto ), self::taken_and_claimed( $auto ) );
+	}
+
+	/** Scheduled times plus this automation's claimed times, as "Y-m-d H:i" keys. */
+	private static function taken_and_claimed( $auto, $except_job = 0 ) {
+		$taken = array_flip( self::taken() );
+		foreach ( self::claims( $auto ) as $job => $slot ) {
+			if ( (int) $job !== (int) $except_job ) {
+				$taken[ wp_date( 'Y-m-d H:i', $slot ) ] = true;
+			}
+		}
+		return $taken;
+	}
+
+	/** Posting times claimed by queued articles: job id => timestamp. */
+	public static function claims( $auto ) {
+		return array_map( 'intval', (array) get_option( 'kaw_plan_claims_' . $auto, array() ) );
+	}
+
+	/** Give this job its posting time. Claims older than a day are dropped. */
+	public static function set_claim( $auto, $job, $slot ) {
+		$c = array_filter( self::claims( $auto ), function ( $ts ) {
+			return $ts > time() - DAY_IN_SECONDS;
+		} );
+		$c[ (int) $job ] = (int) $slot;
+		update_option( 'kaw_plan_claims_' . $auto, $c, false );
+	}
+
+	/**
+	 * Publishing time for an article the automation just wrote in plan mode: the time its job claimed
+	 * when it was queued. A claimed time that has just passed still counts (WordPress then publishes
+	 * at once), so a slow article goes out now instead of taking a later time. Otherwise the next
+	 * time nobody has taken or claimed.
+	 */
+	public static function publish_slot( $auto ) {
+		$job   = KAW_Jobs::current_id();
+		$c     = self::claims( $auto );
+		$slot  = $job ? (int) ( $c[ $job ] ?? 0 ) : 0;
+		if ( $slot && $slot > time() - 2 * HOUR_IN_SECONDS && ! in_array( wp_date( 'Y-m-d H:i', $slot ), self::taken(), true ) ) {
+			return $slot;
+		}
+		return self::next_slot( self::plan( $auto ), self::taken_and_claimed( $auto, $job ) );
+	}
+
+	/**
+	 * Posting times in plain words, grouped by days with the same times, in the site's week order:
+	 * "Every day: 12:10, 12:30" or "Sat–Thu: 12:10, 12:30 · Fri: off".
+	 */
+	public static function plan_summary( $auto ) {
+		$plan  = self::plan( $auto );
+		$days  = self::days();
+		$parts = array();
+		$i     = 0;
+		while ( $i < 7 ) {
+			$t = $plan[ $days[ $i ] ];
+			$j = $i;
+			while ( $j + 1 < 7 && $plan[ $days[ $j + 1 ] ] === $t ) {
+				$j++;
+			}
+			$label   = ( 0 === $i && 6 === $j ) ? 'Every day' : ( $i === $j ? self::short_day( $days[ $i ] ) : self::short_day( $days[ $i ] ) . '–' . self::short_day( $days[ $j ] ) );
+			$parts[] = $label . ': ' . ( $t ? implode( ', ', $t ) : 'off' );
+			$i       = $j + 1;
+		}
+		return implode( ' · ', $parts );
+	}
+
+	private static function short_day( $w ) {
+		global $wp_locale;
+		return $wp_locale ? $wp_locale->get_weekday_abbrev( $wp_locale->get_weekday( $w ) ) : gmdate( 'D', strtotime( "Sunday +{$w} days" ) );
+	}
+
+	/** Articles a day from the plan: [ min, max, today ]. */
+	public static function plan_counts( $auto ) {
+		$plan = self::plan( $auto );
+		$n    = array_map( 'count', $plan );
+		$work = array_filter( $n ); // Days off don't lower the "2–3 a day" range.
+		return array( $work ? min( $work ) : 0, max( $n ), (int) ( $n[ (int) wp_date( 'w' ) ] ?? 0 ) );
+	}
+
+	/**
 	 * When this automation will next write an article (estimate), or 0 when it is off.
 	 */
 	public static function next_write( $auto ) {
 		$a = KAW_Writer::automations()[ $auto ] ?? null;
 		if ( ! $a || ! $a['enabled'] ) {
 			return 0;
+		}
+		if ( ! empty( $a['plan'] ) ) {
+			$slot = self::next_plan_slot( $auto );
+			$ts   = max( time(), $slot - self::LEAD );
+			return (int) ( ceil( $ts / ( 15 * MINUTE_IN_SECONDS ) ) * 15 * MINUTE_IN_SECONDS );
 		}
 		$gap  = (int) ( 0.8 * max( 1, $a['end'] - $a['start'] ) * HOUR_IN_SECONDS / max( 1, $a['per_day'] ) );
 		$last = (int) get_option( 'kaw_last_generate_' . $auto, 0 );

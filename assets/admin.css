@@ -672,3 +672,14 @@ body.kaw-page #wpfooter a { color: #5d6570; }
 .kaw-cron-cmd .kaw-btn { flex: none; }
 .kaw-cron-more { margin-top: 8px; font-size: 13px; }
 .kaw-cron-more summary { cursor: pointer; color: var(--kaw-accent); }
+
+/* 1.4.5 Publishing step: with "Schedule" and posting times, the times decide (read-only values);
+   otherwise articles per day and writing hours are set by hand. */
+.kaw-pub-plan { display: none; }
+.kaw-pub.is-plan .kaw-pub-plan { display: block; }
+.kaw-pub.is-plan .kaw-pub-hand { display: none; }
+.kaw-pub-plan > .kaw-field, .kaw-pub-hand > .kaw-field { border-top: 1px solid var(--kaw-line); border-bottom: 0; }
+.kaw-pub > .kaw-field { border-bottom: 0; }
+.kaw-pub-val { margin: 8px 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.kaw-pub-val strong { font-size: 15px; }
+.kaw-pub-note { margin-top: 8px; }

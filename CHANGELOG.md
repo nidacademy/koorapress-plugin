@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.5
+
+- **Posting times decide.** When an automation's After writing is **Schedule** and it has posting times on the Schedule page, the times now decide everything: one article for each posting time, written about 45 minutes before it, so articles go out fresh and nothing piles up. Articles per day and Write between are not used then; the Automation screen shows the number of articles a day and the posting times from your schedule instead ("Every day: 12:10, 12:30"), with a link to change them. Each time gets one try: if its article can't be written, that time is skipped. An article that finishes a little after its time goes out right away. Draft and Publish, or Schedule without posting times, work as before.
+
 ## 1.4.4
 
 - **Server cron job, explained.** Schedule → Publishing health now notices a server cron job by itself (a call to wp-cron.php that WordPress did not start) and shows **Working** with its last run, and the WP-Cron row turns green. Until then, it shows the steps: open your hosting panel's Cron Jobs page (Hostinger or cPanel), choose Custom, paste the command (with a **Copy** button), set Minute to every 5 minutes, Save. If the job stops, the row says **Stopped** with its last run.

@@ -16,8 +16,8 @@ class KAW_Writer {
 	 * each with its own on/off, articles per day and active hours.
 	 */
 	public static function automations() {
-		$s = KAW_Settings::all();
-		return array(
+		$s   = KAW_Settings::all();
+		$out = array(
 			'feeds'    => array(
 				'label'   => 'News feeds',
 				'source'  => 'auto',
@@ -35,6 +35,17 @@ class KAW_Writer {
 				'end'     => (int) $s['kw_end'],
 			),
 		);
+		// "After writing: Schedule" with posting times: the plan decides. One article per posting
+		// time, written shortly before it; articles per day and writing hours are not used.
+		foreach ( $out as $id => $a ) {
+			$out[ $id ]['plan']  = KAW_Schedule::uses_plan( $id );
+			$out[ $id ]['times'] = array();
+			if ( $out[ $id ]['plan'] ) {
+				$out[ $id ]['times']   = KAW_Schedule::plan( $id )[ (int) wp_date( 'w' ) ] ?? array();
+				$out[ $id ]['per_day'] = count( $out[ $id ]['times'] );
+			}
+		}
+		return $out;
 	}
 
 	/**
@@ -65,8 +76,12 @@ class KAW_Writer {
 					continue;
 				}
 				update_option( 'kaw_last_generate_' . $id, time(), false );
+				$slot       = ( ! $force && ! empty( $a['plan'] ) ) ? KAW_Schedule::next_plan_slot( $id ) : 0;
 				$job        = 'keywords' === $id ? KAW_Keywords::enqueue_next( false ) : KAW_Jobs::enqueue_top( 'auto', false );
 				$out[ $id ] = $job;
+				if ( $slot && ! is_wp_error( $job ) ) {
+					KAW_Schedule::set_claim( $id, $job, $slot ); // This posting time now has its article: one try.
+				}
 				$queued     = $queued || ! is_wp_error( $job );
 			}
 			if ( $queued ) {
@@ -85,6 +100,13 @@ class KAW_Writer {
 	private static function due( $id, array $a ) {
 		if ( ! $a['enabled'] ) {
 			return new WP_Error( 'kaw_off', $a['label'] . ' is turned off.' );
+		}
+		if ( ! empty( $a['plan'] ) ) {
+			$slot = KAW_Schedule::next_plan_slot( $id );
+			if ( $slot - time() > KAW_Schedule::LEAD ) {
+				return new WP_Error( 'kaw_gap', 'Waiting for the next posting time.' );
+			}
+			return true;
 		}
 		$hour = (int) current_time( 'G' );
 		if ( $hour < $a['start'] || $hour >= $a['end'] ) {
@@ -887,7 +909,7 @@ class KAW_Writer {
 		global $wpdb;
 		// Weekly plan from the Schedule screen; without one, posts are spaced across the active hours.
 		if ( ! empty( $s['_auto'] ) && KAW_Schedule::has_plan( KAW_Schedule::plan( $s['_auto'], true ) ) ) {
-			return KAW_Schedule::next_slot( KAW_Schedule::plan( $s['_auto'] ) );
+			return KAW_Schedule::publish_slot( $s['_auto'] );
 		}
 		$gap  = (int) ( max( 1, (int) $s['active_end'] - (int) $s['active_start'] ) * HOUR_IN_SECONDS / max( 1, (int) $s['posts_per_day'] ) );
 		$last = $wpdb->get_var(

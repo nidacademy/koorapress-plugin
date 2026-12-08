@@ -196,6 +196,12 @@ class KAW_Admin {
 		}
 	}
 
+	/** "12:10", "12:10 and 12:30", "09:00, 13:00 and 18:00". */
+	private static function and_list( array $t ) {
+		$last = array_pop( $t );
+		return $t ? implode( ', ', $t ) . ' and ' . $last : (string) $last;
+	}
+
 	/** "today at 14:30", "tomorrow at 07:00" or "Wed 9 Dec at 07:00" (site time). */
 	private static function when( $ts ) {
 		$day = wp_date( 'Y-m-d', $ts );
@@ -226,6 +232,19 @@ class KAW_Admin {
 			$any   = true;
 			$per   = max( 0, (int) $a['per_day'] );
 			$today = (int) KAW_Jobs::count_today( $a['source'] );
+			$m     = (string) ( $s[ $mode[ $aid ] ] ?? 'draft' );
+			if ( ! empty( $a['plan'] ) ) {
+				// Posting times decide: each article is written about 45 minutes before its time.
+				$slot    = KAW_Schedule::next_plan_slot( $aid );
+				$write   = KAW_Schedule::next_write( $aid );
+				list( $lo, $hi ) = KAW_Schedule::plan_counts( $aid );
+				$text    = $per
+					? sprintf( '%1$s %2$s %3$s, at %4$s, scheduled.', $per, 1 === $per ? 'article' : 'articles', $lo === $hi ? 'a day' : 'today', self::and_list( $a['times'] ) )
+					: 'No posting times today, scheduled.';
+				$lines[] = '<span class="kaw-status-line"><b>' . esc_html( $a['label'] ) . ':</b> ' . esc_html( $text )
+					. ( $slot ? ' <strong>Next article written ' . esc_html( self::when( $write ) ) . ', published at ' . esc_html( wp_date( 'H:i', $slot ) ) . '.</strong>' : '' ) . '</span>';
+				continue;
+			}
 			if ( $per && $today >= $per ) {
 				$d = new DateTime( 'tomorrow', wp_timezone() );
 				$d->setTime( (int) $a['start'], 0 );
@@ -233,7 +252,6 @@ class KAW_Admin {
 			} else {
 				$next = (int) KAW_Schedule::next_write( $aid );
 			}
-			$m       = (string) ( $s[ $mode[ $aid ] ] ?? 'draft' );
 			$text    = sprintf( '%1$s of %2$s written today, %3$02d:00–%4$02d:00, %5$s.', $today, $per, (int) $a['start'], min( 24, (int) $a['end'] ), $saves[ $m ] ?? $m );
 			$lines[] = '<span class="kaw-status-line"><b>' . esc_html( $a['label'] ) . ':</b> ' . esc_html( $text )
 				. ( $next ? ' <strong>Next article ' . esc_html( self::when( $next ) ) . '.</strong>' : '' ) . '</span>';
@@ -1218,21 +1236,37 @@ class KAW_Admin {
 
 		// Publishing.
 		$plan = KAW_Schedule::plan( $view, true );
+		$has   = KAW_Schedule::has_plan( $plan );
+		$sched = admin_url( 'admin.php?page=' . self::SLUG . '-schedule' );
+		$plan_on = $has && 'schedule' === $s[ $k['publish'] ];
 		self::step_open( 'Publishing', 'How many articles, when they are written, and what happens after.', 'calendar-alt' );
-		self::field( 'Articles per day', self::setting_num( $k['per_day'], 1, 48 ), '', 'kaw-' . $k['per_day'] );
-		self::field( 'Write between', '<div class="kaw-inline-fields">' . self::setting_num( $k['start'], 0, 23 ) . ' and ' . self::setting_num( $k['end'], 1, 24 ) . ' o’clock</div>', 'Site time: ' . wp_timezone_string() . '.' );
+		echo '<div class="kaw-pub' . ( $plan_on ? ' is-plan' : '' ) . '"' . ( $has ? ' data-kaw-plan' : '' ) . '>';
 		self::field( 'After writing', self::segment_html( $opt . '[' . $k['publish'] . ']', array(
 			'draft'    => array( 'Draft', 'edit', 'Review before it goes live' ),
 			'publish'  => array( 'Publish', 'megaphone', 'Goes live immediately' ),
 			'schedule' => array( 'Schedule', 'clock', 'At your posting times' ),
-		), $s[ $k['publish'] ] ), ( KAW_Schedule::has_plan( $plan ) ? 'Posting times are set.' : 'No posting times yet: scheduled posts are spaced across the writing hours.' ) );
-		self::field( 'Posting times', '<p class="kaw-help" style="margin:8px 0 0"><a href="' . esc_url( admin_url( 'admin.php?page=' . self::SLUG . '-schedule' ) ) . '">Open Schedule →</a></p>' );
+		), $s[ $k['publish'] ] ) . ( $has ? '' : '<p class="kaw-help kaw-pub-note">No posting times yet: scheduled posts are spaced across the writing hours. <a href="' . esc_url( $sched ) . '">Add posting times →</a></p>' ) );
+		// Schedule with posting times: the times decide how many articles and when (read-only here).
+		if ( $has ) {
+			list( $lo, $hi ) = KAW_Schedule::plan_counts( $view );
+			$count = $lo === $hi ? $lo : $lo . '–' . $hi;
+			echo '<div class="kaw-pub-plan">';
+			$times = KAW_Schedule::plan_summary( $view );
+			self::field( 'Articles per day', '<p class="kaw-pub-val" data-kaw-review="' . esc_attr( $count . ' (from your schedule)' ) . '"><strong>' . esc_html( $count ) . '</strong> <span class="kaw-badge">From your schedule</span></p>', 'One article for each posting time.' );
+			self::field( 'Posting times', '<p class="kaw-pub-val" data-kaw-review="' . esc_attr( $times ) . '">' . esc_html( $times ) . '</p>'
+				. '<p class="kaw-help">Each article is written about 45 minutes before its time, so the news is fresh. <a href="' . esc_url( $sched ) . '">Change on the Schedule page →</a></p>' );
+			echo '</div>';
+		}
+		echo '<div class="kaw-pub-hand">';
+		self::field( 'Articles per day', self::setting_num( $k['per_day'], 1, 48 ), '', 'kaw-' . $k['per_day'] );
+		self::field( 'Write between', '<div class="kaw-inline-fields">' . self::setting_num( $k['start'], 0, 23 ) . ' and ' . self::setting_num( $k['end'], 1, 24 ) . ' o’clock</div>', 'Site time: ' . wp_timezone_string() . '.' );
+		echo '</div></div>';
 		self::step_close();
 
 		// Review & turn on.
 		self::step_open( 'Review & turn on', 'Check your choices, switch the automation on and save.', 'yes-alt' );
 		self::review_box();
-		self::field( 'Automation', self::setting_switch( $k['enabled'], $kw ? 'Write articles from my keyword list' : 'Fetch the feeds and write articles' ), 'Runs on its own, next to ' . ( $kw ? 'Fetch feeds' : 'Bulk keywords' ) . '. You can switch it off any time.' );
+		self::field( 'Automation', self::setting_switch( $k['enabled'], $kw ? 'Write articles from my keyword list' : 'Fetch the feeds and write articles' ), 'Runs on its own, next to ' . ( $kw ? 'News feeds' : 'Keyword list' ) . '. You can switch it off any time.' );
 		self::step_close();
 
 		echo '</form>';
@@ -1802,7 +1836,7 @@ class KAW_Admin {
 		echo '</div></section>';
 
 		foreach ( array( array( 'General prompts', 'editor-code', $general ), array( 'Article types', 'welcome-write-blog', $types ) ) as $group ) {
-			self::panel_open( $group[0], $group[1], 'Article types' === $group[0] ? 'The structure added for each type on Generate and Bulk keywords. Automated feed articles use “News article”.' : 'Used for every article.' );
+			self::panel_open( $group[0], $group[1], 'Article types' === $group[0] ? 'The structure added for each type on Generate and the Keyword list. News feeds articles use “News article”.' : 'Used for every article.' );
 			echo '<div class="kaw-panel-body is-flush kaw-prompts">';
 			foreach ( $group[2] as $id => $c ) {
 				$is = KAW_Prompts::is_edited( $id );
