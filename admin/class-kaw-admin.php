@@ -1601,7 +1601,7 @@ class KAW_Admin {
 			);
 		}
 		self::field( 'Temperature', self::setting_num( 'temperature', 0, 1.5, 0.1 ), 'Lower is more factual, higher is more creative.', 'kaw-temperature' );
-		self::field( 'Max output tokens', self::setting_num( 'max_tokens', 1000, 32000, 100 ), 'Raised automatically for long articles.', 'kaw-max_tokens' );
+		self::field( 'Max output tokens', self::setting_num( 'max_tokens', 1000, 32000, 100 ), 'Includes the model\'s thinking. 24000 suits Arabic articles; raised automatically for long articles.', 'kaw-max_tokens' );
 		self::field( 'Monthly budget', '<div class="kaw-inline-fields">$ ' . self::setting_num( 'monthly_budget', 0, 100000 ) . ' USD</div>', 'Writing pauses when reached. 0 = no limit. Spent this month: $' . number_format( KAW_Logger::month_cost(), 2 ), 'kaw-monthly_budget' );
 		echo '</div></section>';
 

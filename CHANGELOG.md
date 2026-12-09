@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.1
+
+- **Max output tokens now defaults to 24000** (was 10000). The model's thinking counts against this limit and Arabic needs more tokens per word, so at 10000 articles from reasoning models such as Claude Sonnet were cut off and the plugin fell back to slower models. Sites that already saved 10000 keep it: raise it in Settings.
+
 ## 1.0.0
 
 First public release.

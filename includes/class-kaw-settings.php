@@ -25,7 +25,7 @@ class KAW_Settings {
 			'api_key'          => '',
 			'model'            => 'anthropic/claude-sonnet-5.5', // Default text model for the whole plugin.
 			'temperature'      => 0.6,
-			'max_tokens'       => 10000,         // Sonnet reasons before answering; 4000 can truncate the JSON.
+			'max_tokens'       => 24000,         // Thinking counts against this limit, and Arabic needs more tokens per word: at 10000 Sonnet's reply was cut off.
 			'monthly_budget'   => 20,            // USD, 0 = no limit.
 			'switch_text'      => 'off',         // Model switcher for text: off | free | paid | free_paid.
 			'switch_free_list' => '',            // Free models to try first (one ID per line); the rest of OpenRouter's free models follow.
