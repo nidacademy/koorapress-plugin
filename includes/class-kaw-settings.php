@@ -26,6 +26,7 @@ class KAW_Settings {
 			'model'            => 'anthropic/claude-sonnet-5.5', // Default text model for the whole plugin.
 			'text_providers'   => array( 'openrouter' => array( 'enabled' => 1 ) ), // Text AI providers: enabled, key, account, model, effort, price_in, price_out.
 			'text_order'       => array( 'openrouter', 'anthropic', 'gemini', 'openai', 'deepseek', 'cloudflare' ), // Tried from first to last.
+			'text_default'     => '',            // Default writing model (1.1.14), from any connected provider: "provider::model" or an OpenRouter id. '' = the first connected provider's model.
 			'switch_list'      => '',            // Model switcher (1.1.9): backup models in order, one per line ("provider::model"; OpenRouter ids as they are).
 			'switch_img'       => 'off',         // Model switcher for images: off | free | paid | free_paid.
 			'img_default'      => 'auto',        // Default image provider: auto (first ready in priority order) or a provider id.
@@ -211,6 +212,10 @@ class KAW_Settings {
 		$modes                    = array_keys( KAW_AI::switch_modes() );
 		$out['switch_img']        = in_array( $in['switch_img'], $modes, true ) ? $in['switch_img'] : 'off';
 		$out['switch_list']       = self::model_lines( $in['switch_list'] );
+		$out['text_default']      = (string) strtok( self::model_lines( $in['text_default'] ?? '' ) . "\n", "\n" );
+		if ( 'settings' === $section && '' !== $out['text_default'] && false === strpos( $out['text_default'], '::' ) ) {
+			$out['model'] = $out['text_default']; // An OpenRouter default is also OpenRouter's own model.
+		}
 
 		$tids                  = KAW_Providers::ids();
 		$out['text_providers'] = self::text_providers( (array) $in['text_providers'], (array) $old['text_providers'], false );

@@ -113,6 +113,8 @@
 	document.querySelectorAll( '[data-kaw-tmodel]' ).forEach( textModelField );
 	document.querySelectorAll( '[data-kaw-lsel]' ).forEach( logoSelect );
 	notesToggle();
+	genFrom();
+	document.querySelectorAll( '[data-kaw-feedpick]' ).forEach( feedPick );
 	scheduler();
 	wizards();
 	myLinks();
@@ -265,9 +267,15 @@
 				if ( ! box ) {
 					return '';
 				}
-				var fixed = box.querySelector( '[data-kaw-review]' ); // A read-only value with its own short form.
+				var fixed = box.matches( '[data-kaw-review]' ) ? box : box.querySelector( '[data-kaw-review]' ); // A value with its own short form.
 				if ( fixed ) {
 					return fixed.getAttribute( 'data-kaw-review' );
+				}
+				var one = box.querySelector( '[data-kaw-multi-picker][data-single]' ); // One-model picker (1.1.14).
+				if ( one ) {
+					var mv = one.querySelector( '[data-kaw-mm-value]' ).value.trim().replace( /^openrouter::/, '' );
+					var me = one.querySelector( '[data-kaw-mm-empty]' );
+					return mv || ( me ? me.textContent.trim() : '—' );
 				}
 				var radio = box.querySelector( 'input[type=radio]:checked' );
 				if ( radio ) {
@@ -543,18 +551,51 @@
 		var done   = panel.querySelector( '[data-kaw-mm-done]' );
 		var list   = panel.querySelector( '[data-kaw-list]' );
 		var foot   = panel.querySelector( '[data-kaw-foot]' );
-		var chosen = value.value.split( /\s+/ ).filter( Boolean );
+		var single = '1' === root.dataset.single;
+		var pinOR  = '1' === root.dataset.pinOr;
+		var chosen = value.value.split( /\s+/ ).filter( Boolean ).map( function ( id ) {
+			return id.replace( /^openrouter::/, '' );
+		} );
+		if ( single ) {
+			chosen = chosen.slice( 0, 1 );
+		}
 		var prov   = panel.querySelector( '[data-kaw-mm-prov]' );
 		var pool   = null;
 		var provs  = [];
-		try {
-			provs = JSON.parse( root.dataset.providers || '[]' );
-		} catch ( e ) {
-			provs = [];
+		var hasOR  = false;
+		function readProvs() {
+			try {
+				provs = JSON.parse( root.dataset.providers || '[]' );
+			} catch ( e ) {
+				provs = [];
+			}
+			hasOR = provs.some( function ( p ) {
+				return 'openrouter' === p.id;
+			} );
 		}
-		var hasOR = provs.some( function ( p ) {
-			return 'openrouter' === p.id;
+		readProvs();
+		// A provider was connected or removed on this screen: its models are offered from now on.
+		document.addEventListener( 'kaw-providers', function ( e ) {
+			root.dataset.providers = JSON.stringify( e.detail || [] );
+			readProvs();
+			pool = null;
 		} );
+		var status = {};
+		try {
+			status = JSON.parse( root.dataset.status || '{}' ) || {};
+		} catch ( e ) {
+			status = {};
+		}
+		// Last error of a model (1.1.13): "⚠ High demand · 12 minutes ago", message on hover.
+		function statusBadge( id ) {
+			var st = status[ id ];
+			if ( ! st ) {
+				return null;
+			}
+			var b = el( 'span', 'kaw-badge is-amber kaw-mstatus-badge', '⚠ ' + st.label + ' · ' + st.ago );
+			b.title = st.message;
+			return b;
+		}
 		function provLabel( id ) {
 			var pid = /::/.test( id ) ? id.split( '::' )[0] : 'openrouter';
 			var p   = provs.find( function ( x ) {
@@ -618,7 +659,9 @@
 		}
 
 		function save() {
-			value.value = chosen.join( '\n' );
+			value.value = chosen.map( function ( id ) {
+				return pinOR && ! /::/.test( id ) ? 'openrouter::' + id : id; // Picked by hand: goes first.
+			} ).join( '\n' );
 			value.dispatchEvent( new Event( 'change', { bubbles: true } ) );
 		}
 
@@ -639,6 +682,9 @@
 				if ( 'all' === kind ) {
 					meta.appendChild( el( 'span', 'kaw-badge', provLabel( id ) ) );
 				}
+				if ( statusBadge( id ) ) {
+					meta.appendChild( statusBadge( id ) );
+				}
 				if ( pool && ! m ) {
 					meta.appendChild( el( 'span', 'kaw-badge is-amber', gone ? 'Not connected' : 'Not found' ) );
 					meta.title = gone ? 'This provider has no key in Settings → Text AI: the switcher skips it.' : 'Not on OpenRouter any more: the switcher skips it.';
@@ -651,13 +697,20 @@
 				var down = iconBtn( 'arrow-down-alt2', 'Move down', 'down' );
 				up.disabled   = 0 === i;
 				down.disabled = i === chosen.length - 1;
-				acts.appendChild( up );
-				acts.appendChild( down );
-				acts.appendChild( iconBtn( 'no-alt', 'Remove', 'remove' ) );
+				if ( ! single ) {
+					acts.appendChild( up );
+					acts.appendChild( down );
+				}
+				if ( ! single || '1' === root.dataset.allowEmpty ) {
+					acts.appendChild( iconBtn( 'no-alt', single ? 'Use the default model' : 'Remove', 'remove' ) );
+				}
 				row.appendChild( acts );
 				listEl.appendChild( row );
 			} );
 			empty.hidden = chosen.length > 0;
+			if ( single && btn ) {
+				label( chosen.length ? 'Change model' : 'Choose model' );
+			}
 		}
 
 		listEl.addEventListener( 'click', function ( e ) {
@@ -716,6 +769,9 @@
 				left.appendChild( el( 'span', 'kaw-model-id', m.id ) );
 				row.appendChild( left );
 				var right = el( 'span', 'kaw-model-meta' );
+				if ( statusBadge( m.id ) ) {
+					right.appendChild( statusBadge( m.id ) );
+				}
 				right.appendChild( el( 'span', 'kaw-model-price', price( m ) ) );
 				right.appendChild( el( 'span', 'kaw-model-ctx', ( m.context ? ctx( m.context ) + ' context' : '' ) + ( ! m.json ? ' · no JSON mode' : '' ) ) );
 				row.appendChild( right );
@@ -733,6 +789,14 @@
 				return;
 			}
 			var i = chosen.indexOf( row.dataset.id );
+			if ( single ) {
+				chosen = [ row.dataset.id ]; // One model: picking it closes the list.
+				save();
+				drawChosen();
+				setOpen( false );
+				btn.focus();
+				return;
+			}
 			if ( i === -1 ) {
 				chosen.push( row.dataset.id );
 			} else {
@@ -776,6 +840,14 @@
 					provs.forEach( function ( p ) {
 						prov.appendChild( new Option( p.label, p.id ) );
 					} );
+					if ( chosen.length ) {
+						var cp = /::/.test( chosen[0] ) ? chosen[0].split( '::' )[0] : 'openrouter';
+						if ( provs.some( function ( p ) {
+							return p.id === cp;
+						} ) ) {
+							prov.value = cp;
+						}
+					}
 					prov.hidden = false;
 				} else if ( prov ) {
 					var seen = {};
@@ -817,7 +889,7 @@
 				} )
 				.finally( function () {
 					btn.disabled = false;
-					label( 'all' === kind ? 'Add models' : 'Load models' );
+					label( single ? ( chosen.length ? 'Change model' : 'Choose model' ) : ( 'all' === kind ? 'Add models' : 'Load models' ) );
 				} );
 		} );
 
@@ -1266,8 +1338,15 @@
 				} else if ( writer ) {
 					setWriter( writer.value, true );
 				}
+				var list = [];
+				grid.querySelectorAll( '[data-kaw-provider]' ).forEach( function ( t ) {
+					if ( '1' === t.dataset.kawConnected ) {
+						list.push( { id: t.dataset.kawProvider, label: t.dataset.kawLabel } );
+					}
+				} );
+				document.dispatchEvent( new CustomEvent( 'kaw-providers', { detail: list } ) );
 				var note = fresh.querySelector( '[data-kaw-test-out]' );
-				note.appendChild( el( 'span', 'kaw-badge is-green', res.data.message + ( res.data.first ? ' It now writes your articles.' : ( res.data.removed ? '' : ' Click “Use for writing” to make it the writer, or add its models in Model switcher.' ) ) ) );
+				note.appendChild( el( 'span', 'kaw-badge is-green', res.data.message + ( res.data.removed ? '' : ' Choose its models in Default model or Model switcher.' ) ) );
 				fresh.classList.add( 'is-new' );
 			} ).catch( function ( err ) {
 				out.appendChild( el( 'span', 'kaw-badge is-red', err.message ) );
@@ -1469,6 +1548,143 @@
 				btn.disabled = false;
 				btn.querySelector( 'span:last-child' ).textContent = 'Test';
 			} );
+	}
+
+	/* Generate → Write from: Keyword or Feed (1.1.16). */
+	function genFrom() {
+		var radios = document.querySelectorAll( 'input[name="g[from]"]' );
+		if ( ! radios.length ) {
+			return;
+		}
+		var kw = document.getElementById( 'kaw-g-keyword' );
+		function show() {
+			var cur = document.querySelector( 'input[name="g[from]"]:checked' );
+			var val = cur ? cur.value : 'keyword';
+			document.querySelectorAll( '[data-kaw-from]' ).forEach( function ( box ) {
+				box.hidden = box.dataset.kawFrom !== val;
+			} );
+			if ( kw ) {
+				kw.required = 'keyword' === val;
+			}
+		}
+		radios.forEach( function ( r ) {
+			r.addEventListener( 'change', show );
+		} );
+		show();
+	}
+
+	/* Generate → Feed: load the feed titles and pick one. */
+	function feedPick( root ) {
+		var value  = root.querySelector( '[data-kaw-feedpick-value]' );
+		var chosen = root.querySelector( '[data-kaw-feedpick-chosen]' );
+		var btn    = root.querySelector( '[data-kaw-feedpick-load]' );
+		var panel  = root.querySelector( '[data-kaw-feedpick-panel]' );
+		var search = root.querySelector( '[data-kaw-feedpick-search]' );
+		var list   = root.querySelector( '[data-kaw-feedpick-list]' );
+		var items  = null;
+		var form   = root.closest( 'form' );
+		function label( t ) {
+			btn.querySelector( 'span:last-child' ).textContent = t;
+		}
+		function draw() {
+			var q = search.value.trim().toLowerCase();
+			list.textContent = '';
+			var shown = items.filter( function ( it ) {
+				return ! q || it.title.toLowerCase().indexOf( q ) !== -1 || it.source.toLowerCase().indexOf( q ) !== -1;
+			} );
+			if ( ! shown.length ) {
+				list.appendChild( el( 'li', 'kaw-feedpick-none', items.length ? 'No title matches.' : 'No feed titles in the last 7 days. Add or refresh feeds under RSS Feeds.' ) );
+				return;
+			}
+			shown.forEach( function ( it ) {
+				var li = el( 'li', 'kaw-feedpick-item' + ( String( it.id ) === value.value ? ' is-on' : '' ) );
+				li.tabIndex = 0;
+				li.dataset.id = it.id;
+				li.appendChild( el( 'strong', '', it.title ) );
+				var meta = el( 'span', 'kaw-feedpick-meta', it.source + ( it.ago ? ' · ' + it.ago : '' ) );
+				if ( it.used ) {
+					meta.appendChild( el( 'span', 'kaw-badge', it.used ) );
+				}
+				li.appendChild( meta );
+				list.appendChild( li );
+			} );
+		}
+		function pick( id ) {
+			var it = items.filter( function ( x ) {
+				return String( x.id ) === String( id );
+			} )[0];
+			if ( ! it ) {
+				return;
+			}
+			value.value = it.id;
+			root.setAttribute( 'data-kaw-review', it.title + ' (' + it.source + ')' ); // Review shows only the chosen title.
+			chosen.textContent = '';
+			chosen.appendChild( el( 'strong', '', it.title ) );
+			chosen.appendChild( el( 'span', 'kaw-feedpick-meta', it.source + ( it.ago ? ' · ' + it.ago : '' ) ) );
+			chosen.hidden = false;
+			panel.hidden = true;
+			label( 'Change title' );
+		}
+		list.addEventListener( 'click', function ( e ) {
+			var li = e.target.closest( '[data-id]' );
+			if ( li ) {
+				pick( li.dataset.id );
+			}
+		} );
+		list.addEventListener( 'keydown', function ( e ) {
+			var li = e.target.closest( '[data-id]' );
+			if ( li && ( 'Enter' === e.key || ' ' === e.key ) ) {
+				e.preventDefault();
+				pick( li.dataset.id );
+			}
+		} );
+		search.addEventListener( 'input', draw );
+		btn.addEventListener( 'click', function () {
+			if ( items ) {
+				panel.hidden = ! panel.hidden;
+				if ( ! panel.hidden ) {
+					search.focus();
+				}
+				return;
+			}
+			btn.disabled = true;
+			label( 'Loading titles…' );
+			var body = new FormData();
+			body.append( 'action', 'kaw_feed_titles' );
+			body.append( '_ajax_nonce', window.KAW.nonce );
+			fetch( window.KAW.ajax, { method: 'POST', body: body, credentials: 'same-origin' } )
+				.then( function ( r ) {
+					return r.json();
+				} )
+				.then( function ( res ) {
+					if ( ! res || ! res.success ) {
+						throw new Error( res && res.data ? res.data : 'Could not load the titles.' );
+					}
+					items = res.data || [];
+					draw();
+					panel.hidden = false;
+					search.focus();
+					label( value.value ? 'Change title' : 'Hide titles' );
+				} )
+				.catch( function ( err ) {
+					label( 'Get titles from feeds' );
+					list.textContent = '';
+					list.appendChild( el( 'li', 'kaw-feedpick-none', err.message ) );
+					panel.hidden = false;
+				} )
+				.finally( function () {
+					btn.disabled = false;
+				} );
+		} );
+		if ( form ) {
+			form.addEventListener( 'submit', function ( e ) {
+				var cur = form.querySelector( 'input[name="g[from]"]:checked' );
+				if ( cur && 'feed' === cur.value && ! value.value ) {
+					e.preventDefault();
+					alert( 'Choose a title from your feeds first.' );
+				}
+			} );
+		}
 	}
 
 	/* Generate: show the notes box only for "My notes". */

@@ -4,6 +4,9 @@ defined( 'ABSPATH' ) || exit;
 /** Thrown to stop a job here and continue it in a new request (see KAW_Jobs::hop()). */
 class KAW_Continue extends Exception {}
 
+/** The owner stopped the running job (1.1.19): unwind without saving anything more. */
+class KAW_Stopped extends Exception {}
+
 /**
  * Background generation queue. "Write" buttons add a job and return at once;
  * a WP-Cron worker writes the articles one at a time, so closing the page
@@ -176,7 +179,14 @@ class KAW_Jobs {
 			}
 		} catch ( KAW_Continue $c ) {
 			// Saved its progress; the next request picks it up (it stays first in the queue).
-			$wpdb->update( self::table(), array( 'status' => 'queued', 'step' => mb_substr( $c->getMessage(), 0, 190 ) ), array( 'id' => $job->id ) );
+			// Not when it was stopped meanwhile: a stopped job stays stopped.
+			$wpdb->update( self::table(), array( 'status' => 'queued', 'step' => mb_substr( $c->getMessage(), 0, 190 ) ), array( 'id' => $job->id, 'status' => 'running' ) );
+			self::$current = 0;
+			KAW_AI::set_deadline( 0 );
+			return;
+		} catch ( KAW_Stopped $s ) {
+			KAW_Logger::info( 'job', sprintf( 'Job %d: stopped by you; nothing more was written.', $job->id ) );
+			delete_option( 'kaw_job_state_' . (int) $job->id );
 			self::$current = 0;
 			KAW_AI::set_deadline( 0 );
 			return;
@@ -184,6 +194,12 @@ class KAW_Jobs {
 			$r = new WP_Error( 'kaw_job', 'Unexpected error: ' . $e->getMessage() );
 		}
 
+		if ( is_wp_error( $r ) && self::stopped( $job->id ) ) {
+			// Stopped while the last AI reply was coming: the job already says so.
+			self::$current = 0;
+			KAW_AI::set_deadline( 0 );
+			return;
+		}
 		if ( is_wp_error( $r ) ) {
 			self::release_items( $ids );
 			// A failed article may still have cost money: show it.
@@ -233,6 +249,7 @@ class KAW_Jobs {
 
 	/** Record that the worker is alive (each step and each AI call). */
 	public static function beat() {
+		self::check_stop();
 		if ( self::$current ) {
 			$b = get_option( self::BEAT );
 			if ( ! is_array( $b ) || (int) ( $b['id'] ?? 0 ) !== self::$current ) {
@@ -264,8 +281,8 @@ class KAW_Jobs {
 			$st['tried'] = KAW_AI::tried();
 			update_option( 'kaw_job_state_' . $id, $st, false );
 			KAW_Logger::info( 'job', sprintf( 'Job %d: the server stopped the request after %d seconds%s; continuing in a new request.', $id, $secs, $slow ? ' (waiting on ' . $slow . ')' : '' ) );
-			$wpdb->update( self::table(), array( 'status' => 'queued', 'step' => 'Continuing in a new request' ), array( 'id' => $id ) );
-		} else {
+			$wpdb->update( self::table(), array( 'status' => 'queued', 'step' => 'Continuing in a new request' ), array( 'id' => $id, 'status' => 'running' ) );
+		} elseif ( ! self::stopped( $id ) ) {
 			self::finish( $id, 'failed', sprintf( 'The server stopped the background worker after %d seconds%s.', $secs, $err ? ': ' . $err['message'] : '' ) );
 		}
 		self::$current = 0;
@@ -297,6 +314,7 @@ class KAW_Jobs {
 	/** Called from the writer at each stage, shown live in the Generation panel. */
 	public static function step( $text ) {
 		global $wpdb;
+		self::check_stop();
 		if ( self::$current ) {
 			$wpdb->update( self::table(), array( 'step' => mb_substr( $text, 0, 190 ) ), array( 'id' => self::$current ) );
 			self::beat();
@@ -351,12 +369,26 @@ class KAW_Jobs {
 	public static function cancel( $id ) {
 		global $wpdb;
 		$job = self::get( $id );
-		if ( ! $job || 'queued' !== $job->status ) {
-			return new WP_Error( 'kaw_job', 'Only queued jobs can be cancelled.' );
+		if ( ! $job || ! in_array( $job->status, array( 'queued', 'running' ), true ) ) {
+			return new WP_Error( 'kaw_job', 'This article is not being written any more.' );
 		}
-		self::release_items( explode( ',', $job->item_ids ) );
-		self::finish( $id, 'cancelled', 'Cancelled.' );
+		self::release_items( self::ids( $job->item_ids ) );
+		// A running job notices at its next step or AI reply and stops without saving more (1.1.19).
+		self::finish( $id, 'cancelled', 'running' === $job->status ? 'Stopped by you.' : 'Cancelled.' );
 		return true;
+	}
+
+	/** Whether job $id was stopped (cancelled). */
+	public static function stopped( $id ) {
+		global $wpdb;
+		return 'cancelled' === $wpdb->get_var( $wpdb->prepare( 'SELECT status FROM ' . self::table() . ' WHERE id = %d', (int) $id ) );
+	}
+
+	/** Inside the worker: stop at once when the owner stopped this job. @throws KAW_Stopped */
+	private static function check_stop() {
+		if ( self::$current && self::stopped( self::$current ) ) {
+			throw new KAW_Stopped( 'Stopped.' );
+		}
 	}
 
 	/**

@@ -192,7 +192,7 @@ class KAW_Providers {
 	/** Switched on and set up. */
 	public static function ready( $id ) {
 		$cfg = self::config( $id );
-		return $cfg['enabled'] && self::configured( $id, $cfg );
+		return self::configured( $id, $cfg ); // 1.1.14: connected = usable (the default model is chosen on its own).
 	}
 
 	/** Provider ids in the saved order (new providers are appended). */
@@ -215,7 +215,18 @@ class KAW_Providers {
 
 	/** Model reference of the first ready provider ('' when none is ready). */
 	public static function primary() {
-		foreach ( self::available() as $id ) {
+		$d = (string) KAW_Settings::get( 'text_default' );
+		if ( '' !== $d && KAW_AI::usable( $d ) ) {
+			return $d; // The default model chosen in Settings → Text AI (any provider).
+		}
+		// No default chosen yet: the provider that wrote before 1.1.14 (switched on), else the first connected one.
+		$all = self::available();
+		foreach ( $all as $id ) {
+			if ( self::config( $id )['enabled'] ) {
+				return self::ref( $id, self::config( $id )['model'] );
+			}
+		}
+		foreach ( $all as $id ) {
 			return self::ref( $id, self::config( $id )['model'] );
 		}
 		return '';

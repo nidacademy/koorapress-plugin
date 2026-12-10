@@ -25,6 +25,7 @@ class KAW_Prompts {
 			'voice_bein'  => array( 'Arabic voice: Sport News', 'Added after the Arabic rules when an article\'s Arabic voice is "Sport News" (Generate → Article, or Automation → Article): wire-service lead, short paragraphs, minutes and round results, quote verbs.', '' ),
 			'outline'     => array( 'Outline (long articles)', 'Plans the article before it is written, for Long and Very long articles.', '{target_words} {sections}' ),
 			'repair'      => array( 'Repair pass', 'The second pass that lengthens a short article or fixes the SEO title.', '' ),
+			'image'       => array( 'Image prompts', 'How the AI writes the prompt for each AI image (featured and inside the article). The prompts used are saved on each post (Logs, and the post\'s _kaw_image_prompts field).', '' ),
 		);
 		foreach ( KAW_Generate::types() as $key => $t ) {
 			$out[ 'type_' . $key ] = array( 'Article type: ' . $t[0], 'Structure for this article type. Used on top of the writing style.', '' );
@@ -114,6 +115,8 @@ class KAW_Prompts {
 				return self::default_outline();
 			case 'repair':
 				return self::default_repair();
+			case 'image':
+				return self::default_image();
 		}
 		return '';
 	}
@@ -312,6 +315,22 @@ Use only the facts in the source reports. Do not invent anything; mark what the 
 4. If the article type asks for key takeaways or an FAQ, plan them too, using only facts that are in the sources.
 Return ONE JSON object and nothing else:
 {"angle": "...", "answer": "...", "sections": [{"heading": "...", "purpose": "...", "facts": ["..."]}], "takeaways": ["..."], "faq": [{"q": "...", "a": "..."}], "unknowns": ["..."]}
+PROMPT;
+	}
+
+	public static function default_image() {
+		return <<<'PROMPT'
+Write each image prompt in English, 40-80 words, as a photo editor briefing a photographer for THIS story. The picture must show what the story is about, not a generic football scene:
+- Match result or report: the decisive moment or the celebration after it, on the pitch, in action.
+- Draw, fixtures, qualification or a tournament announcement: the draw ceremony (stage, glass bowls with numbered balls, the trophy on a pedestal, an official holding a ball slip) or the tournament's trophy and setting.
+- Transfer or contract: a signing table with a pen and a blank shirt, or a training ground with a new player seen from behind.
+- Injury: a player on the grass being treated by medics, or a physio room.
+- Manager, press conference or quotes: a press room with microphones and an empty or blurred speaker, or a coach's touchline from behind.
+- Fans, protests or club business: supporters, a boardroom, a stadium exterior.
+Match the story's details: men's or women's football (show female players for women's football), youth or senior, national team or club, the country or city, day or night, the season and weather when the sources say so. Use team kit colours only when the story names them; otherwise plain neutral kits.
+Describe one clear subject, the setting, the moment, the light and the camera (for example: telephoto, shallow depth of field, eye level, golden hour). Realistic editorial sports photography, natural colours.
+Never: text, letters, numbers, scoreboards, logos, club crests, sponsor names, flags with emblems, or real, identifiable people. Show people from behind, at a distance, in silhouette or out of focus. No empty stadium wide shots unless the story is about the stadium.
+Each image shows a different scene from the story.
 PROMPT;
 	}
 

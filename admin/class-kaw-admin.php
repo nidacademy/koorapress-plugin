@@ -25,6 +25,7 @@ class KAW_Admin {
 		add_action( 'wp_ajax_kaw_text_models', array( __CLASS__, 'ajax_text_models' ) );
 		add_action( 'wp_ajax_kaw_text_key', array( __CLASS__, 'ajax_text_key' ) );
 		add_action( 'wp_ajax_kaw_switch_models', array( __CLASS__, 'ajax_switch_models' ) );
+		add_action( 'wp_ajax_kaw_feed_titles', array( __CLASS__, 'ajax_feed_titles' ) );
 		// Publish scheduled posts WordPress missed (quiet sites, cached pages).
 		add_action( 'admin_init', array( 'KAW_Schedule', 'catch_up' ) );
 	}
@@ -113,7 +114,10 @@ class KAW_Admin {
 		}
 		$cfg   = self::typed_text_config( $pid );
 		$model = KAW_Settings::model_id( wp_unslash( $_POST['model'] ?? '' ) );
-		$model = $model ? $model : $cfg['model'];
+		if ( ! $model ) {
+			list( $dpid, $dmodel ) = KAW_Providers::split( KAW_Providers::primary() );
+			$model = $dpid === $pid && '' !== $dmodel ? $dmodel : $cfg['model']; // The default model when it is this provider's.
+		}
 		if ( ! KAW_Providers::configured( $pid, $cfg ) ) {
 			wp_send_json_error( 'cloudflare' === $pid ? 'Enter the account ID and the token first.' : 'Enter the key first.' );
 		}
@@ -252,6 +256,15 @@ class KAW_Admin {
 	 * Model switcher lists (1.1.7): the models of every connected Text AI provider other than OpenRouter,
 	 * shaped like OpenRouter's list. 'tier' marks providers with a free allowance (Gemini, Cloudflare).
 	 */
+	/** Generate → Feed: recent titles from the RSS feeds (1.1.16). */
+	public static function ajax_feed_titles() {
+		check_ajax_referer( 'kaw_models' );
+		if ( ! current_user_can( self::CAP ) ) {
+			wp_send_json_error( 'Not allowed.', 403 );
+		}
+		wp_send_json_success( KAW_Generate::feed_titles() );
+	}
+
 	public static function ajax_switch_models() {
 		check_ajax_referer( 'kaw_models' );
 		if ( ! current_user_can( self::CAP ) ) {
@@ -522,7 +535,7 @@ class KAW_Admin {
 				$payload = KAW_Generate::payload_from_form( (array) ( $_POST['g'] ?? array() ) );
 				if ( ! is_wp_error( $payload ) ) {
 					// Remember the form choices (not the keyword or text) for next time.
-					update_user_meta( get_current_user_id(), 'kaw_generate_last', array_diff_key( $payload, array_flip( array( 'keyword', 'notes', 'extra', 'model', 'img_provider', 'img_model' ) ) ) + array( 'internal' => $payload['internal_max'], 'external' => $payload['ext_max'] ) );
+					update_user_meta( get_current_user_id(), 'kaw_generate_last', array_diff_key( $payload, array_flip( array( 'keyword', 'notes', 'extra', 'model', 'img_provider', 'img_model', 'item', 'title' ) ) ) + array( 'internal' => $payload['internal_max'], 'external' => $payload['ext_max'] ) );
 					$payload = KAW_Generate::enqueue( $payload );
 				}
 				if ( is_wp_error( $payload ) ) {
@@ -535,7 +548,7 @@ class KAW_Admin {
 
 			case 'cancel_job':
 				$r    = KAW_Jobs::cancel( (int) ( $_POST['job'] ?? 0 ) );
-				$msg  = is_wp_error( $r ) ? $r->get_error_message() : 'Job cancelled; the story is back in the queue.';
+				$msg  = is_wp_error( $r ) ? $r->get_error_message() : 'Stopped. Nothing more is written for this article (an AI reply already on its way is ignored).';
 				$type = is_wp_error( $r ) ? 'error' : 'success';
 				break;
 
@@ -879,7 +892,7 @@ class KAW_Admin {
 			'running'   => array( 'Writing', 'is-blue' ),
 			'done'      => array( 'Done', 'is-green' ),
 			'failed'    => array( 'Failed', 'is-red' ),
-			'cancelled' => array( 'Cancelled', '' ),
+			'cancelled' => array( 'Stopped', '' ),
 		);
 		$sources = array( 'manual' => 'Manual', 'top' => 'Top story', 'auto' => 'Automation', 'retry' => 'Retry', 'custom' => 'Generate', 'keyword' => 'Bulk keyword' );
 		foreach ( $jobs as $j ) {
@@ -918,8 +931,8 @@ class KAW_Admin {
 			echo '</div>';
 
 			echo '<div class="kaw-btn-row kaw-job-actions">';
-			if ( 'queued' === $j->status ) {
-				self::action_button( 'cancel_job', 'Cancel', array( 'job' => $j->id ), 'kaw-btn is-sm is-ghost' );
+			if ( 'queued' === $j->status || 'running' === $j->status ) {
+				self::action_button( 'cancel_job', 'Stop', array( 'job' => $j->id ), 'kaw-btn is-sm is-danger kaw-job-stop', 'controls-pause' );
 			} elseif ( 'failed' === $j->status ) {
 				self::action_button( 'retry_job', 'Retry', array( 'job' => $j->id ), 'kaw-btn is-sm' );
 			}
@@ -1082,46 +1095,14 @@ class KAW_Admin {
 	}
 
 	/**
-	 * Text model of Generate and an automation (1.1.3): "Default" (the writer from Settings → Text AI, then the Model switcher backups),
-	 * each connected provider with its model, or another OpenRouter model typed or browsed.
-	 * Only one of the two fields carries the name at a time (admin.js switches them).
+	 * Text model of Generate and an automation (1.1.14): any connected provider's model, or empty = the default model.
+	 * OpenRouter picks are saved as "openrouter::id" so they go first even when they equal OpenRouter's own model.
 	 */
-	private static function text_model_field( $name, $value, $id ) {
-		$value  = (string) $value;
-		$cat    = KAW_Providers::catalog();
-		$opts   = array();
-		$logos  = array();
-		foreach ( KAW_Providers::order() as $pid ) {
-			$c = KAW_Providers::config( $pid );
-			if ( ! KAW_Providers::configured( $pid, $c ) || '' === (string) $c['model'] ) {
-				continue;
-			}
-			$ref          = 'openrouter' === $pid ? 'openrouter' . KAW_Providers::SEP . $c['model'] : KAW_Providers::ref( $pid, $c['model'] );
-			$opts[ $ref ] = array( $pid, $cat[ $pid ]['label'] . ': ' . $c['model'] );
-		}
-		list( $vpid, $vbare ) = KAW_Providers::split( $value );
-		if ( 'openrouter' === $vpid && ! isset( $opts[ $value ] ) ) {
-			$value = $vbare; // An older OpenRouter pick: shown in the "Other" box.
-		}
-		$other        = '' !== $value && ! isset( $opts[ $value ] ) && 'openrouter' === $vpid;
-		if ( '' !== $value && ! isset( $opts[ $value ] ) && ! $other ) {
-			$opts[ $value ] = array( $vpid, KAW_Providers::nice( $value ) . ' (not connected)' );
-		}
-		$wref = KAW_Providers::primary();
-		$def  = '' !== $wref ? 'Default: ' . KAW_Providers::nice( $wref ) : 'Default (no provider writes yet)';
-		$h   = '<div class="kaw-tmodel" data-kaw-tmodel><div class="kaw-tmodel-row"><span class="kaw-tmodel-logo" data-kaw-tmodel-logo>' . ( '' !== $value && ! $other ? self::provider_logo( $vpid, 28 ) : '' ) . '</span>';
-		$h  .= '<select id="' . esc_attr( $id ) . '" data-kaw-tmodel-select' . ( $other ? '' : ' name="' . esc_attr( $name ) . '"' ) . '>';
-		$h  .= '<option value="" data-pid="">' . esc_html( $def ) . '</option>';
-		foreach ( $opts as $ref => $o ) {
-			$h .= '<option value="' . esc_attr( $ref ) . '" data-pid="' . esc_attr( $o[0] ) . '"' . selected( $value, $ref, false ) . '>' . esc_html( $o[1] ) . '</option>';
-		}
-		$h .= '<option value="__other" data-pid="openrouter"' . ( $other ? ' selected' : '' ) . '>Other OpenRouter model…</option></select></div>';
-		$h .= '<div class="kaw-tmodel-other" data-kaw-tmodel-other' . ( $other ? '' : ' hidden' ) . '>' . self::model_picker( $other ? $name : '', $other ? $value : '', $id . '-or', 'OpenRouter model ID, or Browse' ) . '</div>';
-		$h .= '<template data-kaw-tmodel-logos>';
-		foreach ( array_keys( $cat ) as $pid ) {
-			$h .= '<span data-pid="' . esc_attr( $pid ) . '">' . self::provider_logo( $pid, 28 ) . '</span>';
-		}
-		return $h . '</template><input type="hidden" data-kaw-tmodel-name value="' . esc_attr( $name ) . '"></div>';
+	private static function run_model_field( $name, $value, $id ) {
+		$def = KAW_Providers::primary();
+		$st  = '' !== $def ? KAW_AI::status_of( $def ) : null;
+		$msg = '' !== $def ? 'Default model: ' . KAW_Providers::nice( $def ) . ( $st ? ' — ⚠ ' . $st['label'] . ', ' . $st['ago'] : '' ) : 'Default model (no provider connected yet)';
+		return self::multi_model_picker( 'model', 'all', (string) $value, array( 'name' => $name, 'id' => $id, 'pin' => true, 'clear' => true, 'empty' => $msg ) );
 	}
 
 	private static function model_picker( $name, $value, $id, $placeholder = '' ) {
@@ -1140,8 +1121,14 @@ class KAW_Admin {
 	 *
 	 * @param string $kind 'free' or 'paid'.
 	 */
-	private static function multi_model_picker( $key, $kind, $value ) {
+	private static function multi_model_picker( $key, $kind, $value, array $single = array() ) {
 		$ids  = array_values( array_filter( preg_split( '/\s+/', (string) $value ) ) );
+		if ( $single ) {
+			// One model (1.1.14): Default model, and the Text model of Generate / an automation.
+			$ids = array_slice( array_map( function ( $id ) {
+				return 0 === strpos( $id, 'openrouter::' ) ? substr( $id, 12 ) : $id;
+			}, $ids ), 0, 1 );
+		}
 		$provs = array();
 		foreach ( KAW_Providers::ids() as $pid ) {
 			if ( KAW_Providers::configured( $pid ) ) {
@@ -1152,11 +1139,13 @@ class KAW_Admin {
 		foreach ( $ids as $id ) {
 			$rows .= '<li class="kaw-mm-row" data-id="' . esc_attr( $id ) . '"><span class="kaw-mm-num"></span><span class="kaw-model-main"><span class="kaw-model-name">' . esc_html( $id ) . '</span><span class="kaw-model-id">' . esc_html( $id ) . '</span></span></li>';
 		}
-		return '<div class="kaw-multi-picker" data-kaw-multi-picker data-kind="' . esc_attr( $kind ) . '" data-providers="' . esc_attr( wp_json_encode( $provs ) ) . '">'
-			. '<textarea id="kaw-' . esc_attr( $key ) . '" name="' . self::name( $key ) . '" hidden data-kaw-mm-value>' . esc_textarea( implode( "\n", $ids ) ) . '</textarea>'
+		return '<div class="kaw-multi-picker" data-kaw-multi-picker data-kind="' . esc_attr( $kind ) . '"' . ( $single ? ' data-single="1"' . ( ! empty( $single['pin'] ) ? ' data-pin-or="1"' : '' ) . ( ! empty( $single['clear'] ) ? ' data-allow-empty="1"' : '' ) : '' ) . ' data-providers="' . esc_attr( wp_json_encode( $provs ) ) . '" data-status="' . esc_attr( wp_json_encode( (object) KAW_AI::statuses() ) ) . '">'
+			. '<textarea id="' . esc_attr( $single['id'] ?? 'kaw-' . $key ) . '" name="' . esc_attr( $single['name'] ?? KAW_Settings::OPTION . '[' . $key . ']' ) . '" hidden data-kaw-mm-value>' . esc_textarea( implode( "\n", ( $single && ! empty( $single['pin'] ) ) ? array_map( function ( $id ) {
+				return false === strpos( $id, '::' ) ? 'openrouter::' . $id : $id;
+			}, $ids ) : $ids ) ) . '</textarea>'
 			. '<ol class="kaw-mm-list" data-kaw-mm-list>' . $rows . '</ol>'
-			. '<p class="kaw-mm-empty" data-kaw-mm-empty' . ( $ids ? ' hidden' : '' ) . '>' . ( 'all' === $kind ? 'No backup models: only the default model is tried.' : ( 'free' === $kind ? 'No models chosen.' : 'No paid models chosen.' ) ) . '</p>'
-			. '<div class="kaw-mm-bar"><button type="button" class="kaw-btn" data-kaw-mm-load aria-expanded="false">' . self::icon( 'all' === $kind ? 'plus' : 'download' ) . '<span>' . ( 'all' === $kind ? 'Add models' : 'Load models' ) . '</span></button>'
+			. '<p class="kaw-mm-empty" data-kaw-mm-empty' . ( $ids ? ' hidden' : '' ) . '>' . ( $single ? esc_html( $single['empty'] ?? 'No model chosen.' ) : ( 'all' === $kind ? 'No backup models: only the default model is tried.' : ( 'free' === $kind ? 'No models chosen.' : 'No paid models chosen.' ) ) ) . '</p>'
+			. '<div class="kaw-mm-bar"><button type="button" class="kaw-btn" data-kaw-mm-load aria-expanded="false">' . self::icon( $single ? 'edit' : ( 'all' === $kind ? 'plus' : 'download' ) ) . '<span>' . ( $single ? ( $ids ? 'Change model' : 'Choose model' ) : ( 'all' === $kind ? 'Add models' : 'Load models' ) ) . '</span></button>'
 			. '<span class="kaw-mm-note" data-kaw-mm-note></span></div>'
 			. '<div class="kaw-model-panel kaw-mm-panel" hidden><div class="kaw-model-tools"><input type="search" placeholder="' . esc_attr( 'all' === $kind ? 'Search this provider’s models' : ( 'free' === $kind ? 'Search free models, e.g. gemma, llama' : 'Search paid models, e.g. claude, gemini' ) ) . '" data-kaw-search>'
 			. '<select data-kaw-mm-prov hidden aria-label="Provider"></select>'
@@ -1251,24 +1240,33 @@ class KAW_Admin {
 		wp_nonce_field( 'kaw_generate_custom' );
 
 		// 1. Topic.
-		self::step_open( 'Topic', 'What the article is about and where its facts come from.', 'search' );
-		self::field( 'Keyword', '<input type="text" id="kaw-g-keyword" name="g[keyword]" required maxlength="120" placeholder="e.g. محمد صلاح, Real Madrid vs Barcelona, Premier League title race">', 'The topic and the focus keyword. A short topic works better than a full headline.', 'kaw-g-keyword' );
+		self::step_open( 'Topic', 'Write about a keyword, or about a title from your RSS feeds.', 'search' );
+		$from = 'feed' === $v( 'from', 'keyword' ) ? 'feed' : 'keyword';
+		self::field( 'Write from', self::segment_html( 'g[from]', array(
+			'keyword' => array( 'Keyword', 'search', 'A topic you type; facts from your feeds + a news search' ),
+			'feed'    => array( 'Feed', 'rss', 'A title from your RSS feeds' ),
+		), $from ), '' );
+		echo '<div data-kaw-from="keyword"' . ( 'keyword' === $from ? '' : ' hidden' ) . '>';
+		self::field( 'Keyword', '<input type="text" id="kaw-g-keyword" name="g[keyword]"' . ( 'keyword' === $from ? ' required' : '' ) . ' maxlength="120" placeholder="e.g. محمد صلاح, Real Madrid vs Barcelona, Premier League title race">', 'The topic and the focus keyword. A short topic works better than a full headline.', 'kaw-g-keyword' );
 		$site = KAW_Lang::is_ar() ? 'Arabic' : 'English';
 		self::field( 'Language', self::select_html( 'g[language]', array( '' => 'Default (' . $site . ')', 'ar' => 'Arabic', 'en' => 'English' ), $v( 'language', '' ), 'kaw-g-language' ), '', 'kaw-g-language' );
-		$mode = $v( 'sources', 'news' );
-		self::field( 'Facts from', self::segment_html( 'g[sources]', array(
-			'news'  => array( 'Latest news', 'rss', 'Your feeds + a news search' ),
-			'notes' => array( 'My notes', 'edit', 'Facts you paste below' ),
-			'none'  => array( 'No sources', 'book', 'Evergreen, general knowledge' ),
-		), $mode ), '“No sources” is only safe for timeless topics: the AI cannot know recent news without sources.' );
-		echo '<div class="kaw-field" data-kaw-notes' . ( 'notes' === $mode ? '' : ' hidden' ) . '><label for="kaw-g-notes">Your notes</label><div><textarea id="kaw-g-notes" rows="7" name="g[notes]" placeholder="Paste the facts, quotes, numbers or a report the article should be based on."' . ( 'notes' === $mode ? ' required' : '' ) . '></textarea><p class="kaw-help">Only these facts are used. Links in the notes are not added to the article.</p></div></div>';
+		echo '</div>';
+		echo '<div data-kaw-from="feed"' . ( 'feed' === $from ? '' : ' hidden' ) . '>';
+		echo '<div class="kaw-field"><label>Feed title</label><div class="kaw-feedpick" data-kaw-feedpick data-kaw-review="— (no title chosen)">'
+			. '<input type="hidden" name="g[item]" value="" data-kaw-feedpick-value>'
+			. '<p class="kaw-feedpick-chosen" data-kaw-feedpick-chosen hidden></p>'
+			. '<button type="button" class="kaw-btn" data-kaw-feedpick-load>' . self::icon( 'rss' ) . '<span>Get titles from feeds</span></button>'
+			. '<div class="kaw-feedpick-panel" data-kaw-feedpick-panel hidden><input type="search" class="kaw-feedpick-search" placeholder="Search titles" data-kaw-feedpick-search><ul class="kaw-feedpick-list" data-kaw-feedpick-list></ul></div>'
+			. '<p class="kaw-help">Titles fetched from your RSS Feeds in the last 7 days, newest first. The article is written from that report.</p>'
+			. '</div></div>';
+		echo '</div>';
 		self::step_close();
 
 		// 2. AI models.
 		self::step_open( 'AI models', 'Leave them as they are to use your default models from Settings.', 'superhero' );
 		$nb = count( KAW_AI::backups() );
 		$sw = $nb ? sprintf( ' If it fails, your %d backup model%s from Settings → Model switcher %s tried.', $nb, 1 === $nb ? '' : 's', 1 === $nb ? 'is' : 'are' ) : '';
-		self::field( 'Text model', self::text_model_field( 'g[model]', '', 'kaw-g-model' ), 'Writes the article.' . $sw, 'kaw-g-model' );
+		self::field( 'Text model', self::run_model_field( 'g[model]', '', 'kaw-g-model' ), 'Writes the article.' . $sw, 'kaw-g-model' );
 		$def = 'auto' === $s['img_default'] ? 'Default (first ready provider)' : 'Default (' . KAW_Images::label( $s['img_default'] ) . ')';
 		self::field( 'Image provider', self::image_picker( 'g[img_provider]', '', 'g[img_model]', '', 'kaw-g-imgp', $def ), 'Makes AI or stock images. If it fails, the next ready provider is used.', 'kaw-g-imgp' );
 		self::step_close();
@@ -1434,7 +1432,7 @@ class KAW_Admin {
 
 		// AI models.
 		self::step_open( 'AI models', 'Leave them empty to use your default models from Settings.', 'superhero' );
-		self::field( 'Text model', self::text_model_field( $opt . '[' . $k['model'] . ']', $s[ $k['model'] ], 'kaw-' . $k['model'] ), 'Writes the articles.', 'kaw-' . $k['model'] );
+		self::field( 'Text model', self::run_model_field( $opt . '[' . $k['model'] . ']', $s[ $k['model'] ], 'kaw-' . $k['model'] ), 'Writes the articles.', 'kaw-' . $k['model'] );
 		$def = 'auto' === $s['img_default'] ? 'Default (first ready provider)' : 'Default (' . KAW_Images::label( $s['img_default'] ) . ')';
 		self::field( 'Image provider', self::image_picker( $opt . '[' . $k['imgp'] . ']', $s[ $k['imgp'] ], $opt . '[' . $k['imgm'] . ']', $s[ $k['imgm'] ], 'kaw-' . $k['imgp'], $def ), 'Makes AI or stock images. If it fails, the next ready provider is used.', 'kaw-' . $k['imgp'] );
 		self::step_close();
@@ -1816,6 +1814,9 @@ class KAW_Admin {
 
 		echo '<div class="kaw-grid-2"><div>';
 
+		// Model switcher.
+		self::switcher_panel( $s );
+
 		// Default models.
 		self::panel_open( 'Default image provider', 'star-filled', 'Used everywhere unless Generate or Automation picks another one. The text model is set in each Text AI provider above.' );
 		echo '<div class="kaw-panel-body is-flush">';
@@ -1825,9 +1826,6 @@ class KAW_Admin {
 		}
 		self::field( 'Image provider', self::logo_select( self::select_html( $opt . '[img_default]', $opts, $s['img_default'], 'kaw-img_default' ), self::image_logos(), $s['img_default'] ), 'Each provider’s default image model is set in its row under Image providers.', 'kaw-img_default' );
 		echo '</div></section>';
-
-		// Model switcher.
-		self::switcher_panel( $s );
 
 		// Writing defaults.
 		self::panel_open( 'Writing defaults', 'text-page', 'Used by Generate and Automation' );
@@ -1946,22 +1944,36 @@ class KAW_Admin {
 	 */
 	private static function text_ai_panel( array $s ) {
 		$cat = KAW_Providers::catalog();
-		self::panel_open( 'Text AI', 'superhero', 'Connect the providers you want, then pick the one that writes. Backups are set in Model switcher below.' );
+		self::panel_open( 'Text AI', 'superhero', 'Connect the providers you want, then choose the default model from any of them.' );
 		echo '<div class="kaw-panel-body kaw-ta">';
-
-		$writer = (string) ( KAW_Providers::available()[0] ?? '' );
-		echo '<input type="hidden" name="' . esc_attr( KAW_Settings::OPTION . '[text_chain_sent]' ) . '" value="1">';
-		echo '<input type="hidden" name="' . esc_attr( KAW_Settings::OPTION . '[text_chain][]' ) . '" value="' . esc_attr( $writer ) . '" data-kaw-writer>';
-		echo '<p class="kaw-ta-dirty" data-kaw-dirty hidden>Unsaved: click Save settings.</p>';
-		echo '<p class="kaw-ta-empty" data-kaw-writer-none' . ( '' === $writer ? '' : ' hidden' ) . '>No provider writes yet: connect one, then click “Use for writing”.</p>';
 
 		echo '<div class="kaw-ta-grid" data-kaw-providers="text">';
 		foreach ( array_keys( $cat ) as $pid ) {
 			echo self::text_tile( $pid, $s );
 		}
-		echo '</div></div></section>';
+		echo '</div>';
+
+		// Default model (1.1.14): any connected provider's model, not a provider.
+		$cur = (string) $s['text_default'];
+		$eff = KAW_Providers::primary();
+		echo '<div class="kaw-ta-default">';
+		echo '<div class="kaw-ta-default-head"><strong>Default model</strong><span>Writes every article unless Generate or an automation picks another model. If it fails, the Model switcher backups below are tried.</span></div>';
+		echo self::multi_model_picker( 'text_default', 'all', $cur, array(
+			'empty' => '' !== $eff ? 'Not chosen yet: ' . KAW_Providers::nice( $eff ) . ' writes (the first connected provider’s model).' : 'Connect a provider above, then choose its model here.',
+		) );
+		echo '</div>';
+		echo '</div></section>';
 	}
 
+
+	/** "⚠ High demand · 12 minutes ago" for a model that failed in the last 6 hours ('' when none). */
+	private static function status_line( $ref ) {
+		$st = KAW_AI::status_of( $ref );
+		if ( ! $st ) {
+			return '';
+		}
+		return '<p class="kaw-mstatus is-' . esc_attr( $st['kind'] ) . '" title="' . esc_attr( $st['message'] ) . '">' . self::icon( 'warning' ) . '<span><strong>' . esc_html( $st['label'] ) . '</strong> · ' . esc_html( $st['ago'] ) . ' · ' . esc_html( mb_strimwidth( $st['message'], 0, 110, '…' ) ) . '</span></p>';
+	}
 
 	/** One provider tile (also returned by the Connect / Disconnect AJAX calls). */
 	public static function text_tile( $pid, array $s = array() ) {
@@ -1974,32 +1986,21 @@ class KAW_Admin {
 		$own    = 'openrouter' === $pid ? '' !== (string) $s['api_key'] : '' !== (string) ( $saved['key'] ?? '' );
 		$on     = KAW_Providers::configured( $pid, $c );
 		$via    = $inconf ? 'wp-config.php' : ( $own ? '' : ( $on ? 'your image key' : '' ) );
-		$is_w   = $on && $pid === (string) ( KAW_Providers::available()[0] ?? '' );
 
-		$h  = '<div class="kaw-ta-tile' . ( $on ? ' is-on' : '' ) . ( $is_w ? ' is-writer' : '' ) . '" data-kaw-provider="' . esc_attr( $pid ) . '" data-kaw-connected="' . ( $on ? '1' : '0' ) . '" data-kaw-label="' . esc_attr( $p['label'] ) . '">';
+		$h  = '<div class="kaw-ta-tile' . ( $on ? ' is-on' : '' ) . '" data-kaw-provider="' . esc_attr( $pid ) . '" data-kaw-connected="' . ( $on ? '1' : '0' ) . '" data-kaw-label="' . esc_attr( $p['label'] ) . '">';
 		$h .= '<div class="kaw-ta-head">' . self::provider_logo( $pid ) . '<div class="kaw-ta-title"><strong>' . esc_html( $p['label'] ) . '</strong><span>' . esc_html( $p['tag'] ) . '</span></div>';
-		$h .= $on ? '<span class="kaw-ta-pill is-on" data-kaw-pill>' . self::icon( 'yes-alt' ) . '<span>' . ( $is_w ? 'Writes' : 'Connected' ) . '</span></span>' : '';
+		$h .= $on ? '<span class="kaw-ta-pill is-on" data-kaw-pill>' . self::icon( 'yes-alt' ) . '<span>Connected</span></span>' : '';
 		$h .= '</div>';
 
 		if ( $on ) {
-			if ( 'openrouter' === $pid ) {
-				$h .= self::model_picker( self::name( 'model' ), $s['model'], 'kaw-model' );
-			} else {
-				$cur  = (string) $c['model'];
-				$list = array_values( array_unique( array_merge( array( $cur ), $p['models'] ) ) );
-				$h   .= '<label class="kaw-ta-model"><span class="screen-reader-text">' . esc_html( $p['label'] . ' model' ) . '</span><select name="' . esc_attr( $base . '[model]' ) . '" data-kaw-model data-kaw-load-models>';
-				foreach ( $list as $m ) {
-					$h .= '<option value="' . esc_attr( $m ) . '"' . selected( $cur, $m, false ) . '>' . esc_html( $m ) . '</option>';
-				}
-				$h .= '</select></label>';
-			}
-			$h .= '<button type="button" class="kaw-btn is-primary kaw-ta-use" data-kaw-use' . ( $is_w ? ' hidden' : '' ) . '>' . self::icon( 'edit' ) . '<span>Use for writing</span></button>';
 			$h .= '<div class="kaw-ta-actions"><button type="button" class="kaw-btn" data-kaw-test>' . self::icon( 'yes-alt' ) . '<span>Test</span></button>';
 			$h .= $inconf ? '<span class="kaw-ta-note">Key in wp-config.php</span>' : '<button type="button" class="kaw-btn" data-kaw-manage aria-expanded="false">' . self::icon( 'admin-network' ) . '<span>Manage key</span></button>';
 			$h .= '</div>';
 			if ( $via && ! $inconf ) {
 				$h .= '<p class="kaw-ta-note">Uses ' . esc_html( $via ) . '.</p>';
 			}
+			$dref = KAW_Providers::primary();
+			$h   .= self::status_line( KAW_Providers::split( $dref )[0] === $pid ? $dref : KAW_Providers::ref( $pid, 'openrouter' === $pid ? (string) $s['model'] : (string) $c['model'] ) );
 			if ( ! $inconf ) {
 				$h .= '<div class="kaw-ta-key" data-kaw-keybox hidden>';
 				$h .= self::key_inputs( $pid, $p, 'Paste a new key to replace it' );

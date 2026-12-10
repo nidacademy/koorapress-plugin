@@ -417,6 +417,19 @@ class KAW_Writer {
 	/** Images, the Rank Math check and the log, once the post is saved. */
 	private static function write_finish( $post_id, array $data, array $story, array $o, array $ai ) {
 		$prompts = self::image_prompts( $data, $story );
+		$n_used  = ( in_array( $o['featured'], array( 'ai', 'ai_branded' ), true ) ? 1 : 0 ) + (int) $o['images'];
+		if ( $n_used > 0 ) {
+			// Keep the prompts used, so a wrong picture can be traced (1.1.20).
+			$used = array_slice( $prompts, 0, $n_used );
+			update_post_meta( $post_id, '_kaw_image_prompts', wp_slash( wp_json_encode( $used, JSON_UNESCAPED_UNICODE ) ) );
+			$gen = count( array_filter( $used, function ( $p ) {
+				return ! empty( $p['generic'] );
+			} ) );
+			KAW_Logger::info( 'image', sprintf( 'Image prompts: %d written for this story%s.', $n_used - $gen, $gen ? sprintf( ', %d general backup%s (the AI wrote too few)', $gen, 1 === $gen ? '' : 's' ) : '' ), array(
+				'post_id' => $post_id,
+				'prompts' => wp_list_pluck( $used, 'prompt' ),
+			) );
+		}
 		self::featured_image( $post_id, $data, $o, $prompts );
 		if ( (int) $o['images'] > 0 ) {
 			self::inline_images( $post_id, $o, array_slice( $prompts, 0, (int) $o['images'] ) );
@@ -471,7 +484,7 @@ class KAW_Writer {
 		);
 		while ( count( $out ) < 7 ) {
 			$g     = $generic[ count( $out ) % 3 ];
-			$out[] = array( 'prompt' => $g[0], 'query' => $g[1], 'alt' => '' );
+			$out[] = array( 'prompt' => $g[0], 'query' => $g[1], 'alt' => '', 'generic' => true );
 		}
 		return $out;
 	}

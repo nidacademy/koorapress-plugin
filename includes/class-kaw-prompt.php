@@ -193,7 +193,7 @@ class KAW_Prompt {
 			return '';
 		}
 		return sprintf(
-			"  \"image_prompts\": [%d objects {\"prompt\": \"English prompt for an AI image generator: a realistic editorial football photo of the scene in this story (stadium, pitch action, fans, ball, boots, training ground, press room). No text, letters, numbers, logos or club crests, and no real, identifiable people: show players from behind, at a distance or in generic kits\", \"query\": \"2-4 English words to search a stock photo library, e.g. football stadium night\", \"alt\": \"image alt text in the article language, max 120 characters; the first one contains the focus keyword\"}; each image shows a different scene]\n",
+			"  \"image_prompts\": [%d objects {\"prompt\": \"the image prompt, written by the <image_rules> above\", \"query\": \"2-4 English words for a stock photo search matching the prompt, e.g. world cup draw ceremony\", \"alt\": \"image alt text in the article language, max 120 characters; the first one contains the focus keyword\"}; each image shows a different scene]\n",
 			$count
 		);
 	}
@@ -270,6 +270,7 @@ class KAW_Prompt {
 			. "<external_links>\n" . ( $external ? implode( "\n", $external ) : '(none)' ) . "\n</external_links>\n\n"
 			. self::own_links_block( (array) ( $links['own'] ?? array() ) )
 			. "<already_used_focus_keywords>\n" . ( $used ? implode( ', ', $used ) : '(none)' ) . "\n</already_used_focus_keywords>\n\n"
+			. ( (int) ( $o['image_prompts'] ?? 0 ) > 0 ? "<image_rules>\n" . KAW_Prompts::get( 'image' ) . "\n</image_rules>\n\n" : '' )
 			. "First decide the news angle, headline and focus keyword, then write the article following all the rules.\n\n"
 			. "Return ONE JSON object and nothing else, with exactly these keys:\n"
 			. "{\n"

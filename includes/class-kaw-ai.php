@@ -251,8 +251,8 @@ class KAW_AI {
 			if ( in_array( $ref, self::$skip, true ) || in_array( $ref, $warm, true ) || in_array( $ref, $late, true ) ) {
 				continue; // Already tried for this article, or listed twice.
 			}
-			if ( ! empty( $cool[ $ref ] ) ) {
-				$late[] = $ref; // Failed recently: tried after the others.
+			if ( ! empty( $cool[ $ref ] ) && $ref !== $first ) {
+				$late[] = $ref; // Failed recently: tried after the others (a model picked by hand is always tried first).
 			} else {
 				$warm[] = $ref;
 			}
@@ -283,8 +283,114 @@ class KAW_AI {
 	/** Routers pick a model by themselves, so the switcher replaces them with real model IDs. */
 	const ROUTERS = array( 'openrouter/auto', 'openrouter/free' );
 
-	/** Minutes a failed model is skipped while other models are left (1.1.10: fixed). */
-	const COOLDOWN_MIN = 60;
+	/** Minutes a failed model is moved behind the others (1.1.13: 5; was 60). A model picked by hand is still tried first. */
+	const COOLDOWN_MIN = 5;
+
+	/** Last error per model, shown where models are chosen (1.1.13): ref => [ time, kind, message ]. */
+	const STATUS = 'kaw_model_status';
+
+	/** Retries of the same model after a busy / rate-limit error, and the wait before each (seconds). */
+	const BUSY_RETRIES = 2;
+	const BUSY_WAIT    = 5;
+
+	/** Short labels of the error kinds. */
+	public static function status_labels() {
+		return array(
+			'busy'    => 'High demand',
+			'limit'   => 'Rate limited',
+			'timeout' => 'Timed out',
+			'key'     => 'Key refused',
+			'gone'    => 'Model not found',
+			'reply'   => 'Bad reply',
+			'error'   => 'Failed',
+		);
+	}
+
+	/** Kind of a failure, from the provider's message. */
+	public static function error_kind( $msg ) {
+		$m = strtolower( (string) $msg );
+		$has = function ( array $words ) use ( $m ) {
+			foreach ( $words as $w ) {
+				if ( false !== strpos( $m, $w ) ) {
+					return true;
+				}
+			}
+			return false;
+		};
+		if ( $has( array( 'high demand', 'overloaded', 'unavailable', 'try again later', 'capacity', ' 503', ' 529', 'server is busy' ) ) ) {
+			return 'busy';
+		}
+		if ( $has( array( 'rate limit', 'rate-limit', 'too many requests', ' 429', 'resource exhausted', 'resource_exhausted', 'quota' ) ) ) {
+			return 'limit';
+		}
+		if ( $has( array( 'timed out', 'timeout', 'curl error 28' ) ) ) {
+			return 'timeout';
+		}
+		if ( $has( array( 'api key', 'unauthorized', 'invalid key', 'permission', ' 401', ' 403', 'refused this key' ) ) ) {
+			return 'key';
+		}
+		if ( $has( array( 'not found', 'no endpoints', 'does not exist', 'not a valid model', ' 404', 'unknown model' ) ) ) {
+			return 'gone';
+		}
+		if ( $has( array( 'json', 'cut off', 'unreadable', 'empty reply', 'no reply' ) ) ) {
+			return 'reply';
+		}
+		return 'error';
+	}
+
+	/** Saves (or, after a success, clears) a model's last error. */
+	public static function note_status( $ref, $error = null ) {
+		$all = (array) get_option( self::STATUS, array() );
+		$ref = (string) $ref;
+		if ( null === $error ) {
+			if ( ! isset( $all[ $ref ] ) ) {
+				return;
+			}
+			unset( $all[ $ref ] );
+		} else {
+			$all[ $ref ] = array( 'time' => time(), 'kind' => self::error_kind( $error ), 'message' => mb_substr( (string) $error, 0, 300 ) );
+		}
+		// Keep the last day only.
+		$all = array_filter( $all, function ( $v ) {
+			return is_array( $v ) && (int) ( $v['time'] ?? 0 ) > time() - DAY_IN_SECONDS;
+		} );
+		update_option( self::STATUS, $all, false );
+	}
+
+	/**
+	 * Last error of a model within the last 6 hours: [ kind, label, ago, message ] or null.
+	 * $ref may be "openrouter::x" (the same as x).
+	 */
+	public static function status_of( $ref ) {
+		$ref = (string) $ref;
+		if ( 0 === strpos( $ref, 'openrouter' . KAW_Providers::SEP ) ) {
+			$ref = substr( $ref, strlen( 'openrouter' . KAW_Providers::SEP ) );
+		}
+		$all = (array) get_option( self::STATUS, array() );
+		$s   = $all[ $ref ] ?? null;
+		if ( ! is_array( $s ) || (int) $s['time'] < time() - 6 * HOUR_IN_SECONDS ) {
+			return null;
+		}
+		$labels = self::status_labels();
+		return array(
+			'kind'    => (string) $s['kind'],
+			'label'   => $labels[ $s['kind'] ] ?? $labels['error'],
+			'ago'     => human_time_diff( (int) $s['time'], time() ) . ' ago',
+			'message' => (string) $s['message'],
+		);
+	}
+
+	/** Every recent status, for the scripts: ref => [ label, ago, message ]. */
+	public static function statuses() {
+		$out = array();
+		foreach ( array_keys( (array) get_option( self::STATUS, array() ) ) as $ref ) {
+			$st = self::status_of( $ref );
+			if ( $st ) {
+				$out[ $ref ] = $st;
+			}
+		}
+		return $out;
+	}
 
 	/** Switcher modes for text and image models. */
 	public static function switch_modes() {
@@ -384,10 +490,6 @@ class KAW_AI {
 	public static function chat_json_switch( array $messages, array $opts = array() ) {
 		$first = (string) ( $opts['model'] ?? self::default_model() );
 		$list  = self::chain( $first );
-		if ( count( $list ) < 2 ) {
-			self::$tried[] = $list[0];
-			return self::chat_json( $messages, array( 'model' => $list[0] ) + $opts );
-		}
 		$spent  = array( 'prompt_tokens' => 0, 'completion_tokens' => 0, 'cost' => 0.0, 'reasoning_tokens' => 0 );
 		$failed = array();
 		$last   = null;
@@ -408,11 +510,21 @@ class KAW_AI {
 				$o['reasoning'] = 'low'; // Free models all think first; keep room for the answer.
 			}
 			$r = self::chat_json( $messages, $o );
+			// A busy or rate-limited model: wait a little and ask it again before switching.
+			for ( $n = 0; $n < self::BUSY_RETRIES && is_wp_error( $r ) && 'kaw_time' !== $r->get_error_code()
+				&& in_array( self::error_kind( $r->get_error_message() ), array( 'busy', 'limit' ), true ) && self::time_left() > 60 + self::BUSY_WAIT; $n++ ) {
+				if ( class_exists( 'KAW_Jobs' ) ) {
+					KAW_Jobs::step( sprintf( '%s is busy: trying it again (%d of %d)', $model, $n + 1, self::BUSY_RETRIES ) );
+				}
+				sleep( self::BUSY_WAIT );
+				$r = self::chat_json( $messages, $o );
+			}
 			if ( is_wp_error( $r ) ) {
 				$failed[] = $model . ': ' . $r->get_error_message();
 				if ( 'kaw_time' === $r->get_error_code() ) {
 					break; // This request ran out of time; the model itself did not fail.
 				}
+				self::note_status( $model, $r->get_error_message() );
 				self::cool_down( $model );
 				continue;
 			}
@@ -420,6 +532,7 @@ class KAW_AI {
 				$spent[ $k ] += $r['usage'][ $k ] ?? 0;
 			}
 			if ( is_array( $r['data'] ) && 'length' !== $r['finish'] ) {
+				self::note_status( $model );
 				$r['usage'] = $spent;
 				if ( $failed ) {
 					KAW_Logger::info( 'ai', sprintf( 'Model switcher: %s wrote it after %d other model(s) failed.', $r['model'], count( $failed ) ), array( 'failed' => $failed ) );
@@ -427,6 +540,7 @@ class KAW_AI {
 				return $r;
 			}
 			$failed[] = $model . ': ' . self::unreadable_reason( $r );
+			self::note_status( $model, 'Bad reply: ' . self::unreadable_reason( $r ) );
 			self::cool_down( $model );
 			$last = $r;
 		}

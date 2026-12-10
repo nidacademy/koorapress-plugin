@@ -25,11 +25,11 @@ class KAW_Images {
 				'label'  => 'Pollinations.ai',
 				'kind'   => 'ai',
 				'free'   => true,
-				'fields' => array( 'key' => 'API token (optional)' ),
+				'fields' => array( 'key' => 'API key (optional, sk_…)' ),
 				'model'  => 'flux',
-				'models' => array( 'flux', 'turbo', 'kontext' ),
+				'models' => array( 'flux', 'zimage', 'klein', 'black-forest-labs/flux.1.1-pro' ),
 				'site'   => 'https://pollinations.ai',
-				'note'   => 'Free, no key needed. A token from auth.pollinations.ai raises the rate limit.',
+				'note'   => 'Works without a key, but those images carry a pollinations.ai logo. With an API key (sk_…) from enter.pollinations.ai, images have no logo and are paid from your pollen balance (flux ≈ 0.002 pollen each).',
 			),
 			'pexels'       => array(
 				'label'  => 'Pexels',
@@ -319,6 +319,22 @@ class KAW_Images {
 	/* ---------- Providers ---------- */
 
 	private static function p_pollinations( $c, $model, $req ) {
+		if ( '' !== (string) $c['key'] ) {
+			// 1.1.21: the current API (gen.pollinations.ai) with the account's key: no logo on the image.
+			// The old address below does not know these keys and marks every image with its logo.
+			$m   = $model ? $model : 'flux';
+			$m   = in_array( $m, array( 'turbo', 'kontext' ), true ) ? 'flux' : $m; // Old names.
+			$url = 'https://gen.pollinations.ai/image/' . rawurlencode( $req['prompt'] ) . '?' . http_build_query( array(
+				'model'  => $m,
+				'width'  => $req['width'],
+				'height' => $req['height'],
+				'seed'   => wp_rand( 1, 999999 ),
+			) );
+			return self::image_response( wp_remote_get( $url, array(
+				'timeout' => self::timeout(),
+				'headers' => array( 'Authorization' => 'Bearer ' . $c['key'] ),
+			) ) );
+		}
 		$url  = 'https://image.pollinations.ai/prompt/' . rawurlencode( $req['prompt'] ) . '?' . http_build_query( array(
 			'width'   => $req['width'],
 			'height'  => $req['height'],

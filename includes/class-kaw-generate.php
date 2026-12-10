@@ -44,15 +44,27 @@ class KAW_Generate {
 	/** Clean the Generate form into a job payload. @return array|WP_Error */
 	public static function payload_from_form( array $p ) {
 		$p       = wp_unslash( $p );
+		$from    = 'feed' === ( $p['from'] ?? '' ) ? 'feed' : 'keyword';
 		$keyword = trim( sanitize_text_field( $p['keyword'] ?? '' ) );
-		if ( '' === $keyword ) {
+		$item    = null;
+		if ( 'feed' === $from ) {
+			$item = self::feed_item( (int) ( $p['item'] ?? 0 ) );
+			if ( ! $item ) {
+				return new WP_Error( 'kaw_gen', 'Choose a title from your feeds.' );
+			}
+			$keyword = ''; // The AI picks the focus keyword from the report, as the News feeds automation does.
+		} elseif ( '' === $keyword ) {
 			return new WP_Error( 'kaw_gen', 'Enter a keyword.' );
 		}
 		$ids  = array_keys( KAW_Images::providers() );
-		$mode = in_array( $p['sources'] ?? '', array( 'news', 'notes', 'none' ), true ) ? $p['sources'] : 'news';
+		// 1.1.16: Keyword always takes its facts from the feeds + a news search; Feed writes from the chosen report.
+		$mode = 'feed' === $from ? 'feed' : ( in_array( $p['sources'] ?? '', array( 'news', 'notes', 'none' ), true ) ? $p['sources'] : 'news' );
 		$out  = array(
+			'from'         => $from,
+			'item'         => $item ? (int) $item->id : 0,
+			'title'        => $item ? mb_substr( wp_strip_all_tags( $item->title ), 0, 190 ) : '',
 			'keyword'      => mb_substr( $keyword, 0, 120 ),
-			'language'     => in_array( $p['language'] ?? '', array( 'ar', 'en' ), true ) ? $p['language'] : '',
+			'language'     => 'feed' === $from ? '' : ( in_array( $p['language'] ?? '', array( 'ar', 'en' ), true ) ? $p['language'] : '' ),
 			'type'         => isset( self::types()[ $p['type'] ?? '' ] ) ? $p['type'] : 'news',
 			'voice'        => array_key_exists( (string) ( $p['voice'] ?? '' ), KAW_Settings::arabic_voices() ) ? (string) $p['voice'] : 'default',
 			'size'         => isset( self::sizes()[ $p['size'] ?? '' ] ) ? $p['size'] : 'medium',
@@ -81,7 +93,8 @@ class KAW_Generate {
 			return new WP_Error( 'kaw_no_key', 'No text AI provider is set up (Settings → Text AI).' );
 		}
 		$types = self::types();
-		return KAW_Jobs::enqueue_custom( $payload, $payload['keyword'] . ' · ' . $types[ $payload['type'] ][0] );
+		$label = '' !== $payload['keyword'] ? $payload['keyword'] : (string) ( $payload['title'] ?? '' );
+		return KAW_Jobs::enqueue_custom( $payload, $label . ' · ' . $types[ $payload['type'] ][0] );
 	}
 
 	/** Writer options for a payload. */
@@ -130,7 +143,15 @@ class KAW_Generate {
 		$items   = array();
 		$ids     = array();
 
-		if ( 'notes' === $p['sources'] ) {
+		if ( 'feed' === $p['sources'] ) {
+			$it = self::feed_item( (int) ( $p['item'] ?? 0 ) );
+			if ( ! $it ) {
+				return new WP_Error( 'kaw_gen', 'The chosen feed report is no longer stored. Pick another title.' );
+			}
+			$items[] = $it;
+			$ids[]   = (int) $it->id;
+			$keyword = wp_strip_all_tags( $it->title );
+		} elseif ( 'notes' === $p['sources'] ) {
 			$items[] = (object) array(
 				'id'           => 0,
 				'feed_id'      => 'notes',
@@ -171,6 +192,38 @@ class KAW_Generate {
 			'items'   => $items,
 			'all_ids' => $ids,
 		);
+	}
+
+	/** One stored feed report. */
+	public static function feed_item( $id ) {
+		global $wpdb;
+		if ( $id < 1 ) {
+			return null;
+		}
+		return $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM ' . KAW_DB::items() . ' WHERE id = %d', $id ) );
+	}
+
+	/** Titles for Generate → Feed: the last 7 days, newest first (1.1.16). */
+	public static function feed_titles( $limit = 500 ) {
+		global $wpdb;
+		$rows  = $wpdb->get_results( $wpdb->prepare(
+			'SELECT id, source, title, published_at, status, post_id FROM ' . KAW_DB::items() . ' WHERE published_at >= %s AND published_at <= %s ORDER BY published_at DESC LIMIT %d',
+			gmdate( 'Y-m-d H:i:s', time() - 7 * DAY_IN_SECONDS ),
+			gmdate( 'Y-m-d H:i:s', time() + HOUR_IN_SECONDS ), // A feed with a wrong future date would stay on top.
+			$limit
+		) );
+		$out = array();
+		foreach ( (array) $rows as $r ) {
+			$ts    = strtotime( $r->published_at . ' UTC' );
+			$out[] = array(
+				'id'     => (int) $r->id,
+				'title'  => wp_strip_all_tags( $r->title ),
+				'source' => (string) $r->source,
+				'ago'    => $ts ? human_time_diff( $ts ) . ' ago' : '',
+				'used'   => 'used' === $r->status && $r->post_id ? 'Written' : '',
+			);
+		}
+		return $out;
 	}
 
 	/** Fetched feed items from the last 7 days that mention the keyword. */

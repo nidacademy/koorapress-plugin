@@ -4,7 +4,7 @@ Tags: football, soccer, rss, ai, autoblog
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.1.11
+Stable tag: 1.1.21
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -73,6 +73,38 @@ This plugin connects to these services:
 The writing method in the default prompts is adapted from claude-blog by Daniel Agrici (MIT, https://github.com/AgriciDaniel/claude-blog) and the FLOW prompt library (CC BY 4.0, https://github.com/AgriciDaniel/flow), rewritten for football news.
 
 == Changelog ==
+
+= 1.1.21 =
+* Pollinations: uses gen.pollinations.ai with your API key, so images have no logo.
+
+= 1.1.20 =
+* Editable, story-specific AI image prompts (Prompts → Image prompts); the prompts used are logged and saved on the post.
+
+= 1.1.19 =
+* Generation: Stop button for articles being written.
+
+= 1.1.18 =
+* Generate → Review shows only the chosen feed title, and the text model.
+
+= 1.1.17 =
+* Generate → Feed: leaves out wrongly future-dated titles; lists up to 500.
+
+= 1.1.16 =
+* Generate: write from a Keyword or from a title picked from your RSS feeds.
+
+= 1.1.15 =
+* Settings → Text AI: Default model moved under the provider tiles.
+
+= 1.1.14 =
+* Settings → Text AI: choose a default model from any connected provider (replaces the writing provider and tile model boxes).
+* Generate and Automation pick the text model by provider, then model.
+
+= 1.1.13 =
+* A model's last error (High demand, Rate limited, ...) is shown where you choose models.
+* Busy models are retried twice before switching; a failed model is paused 5 minutes (was 60); a model you pick is always tried first.
+
+= 1.1.12 =
+* Settings: Default image provider moved under Model switcher.
 
 = 1.1.11 =
 * Settings: Link rules moved under Image failover.

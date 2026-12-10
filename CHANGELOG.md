@@ -1,5 +1,49 @@
 # Changelog
 
+## 1.1.21
+
+- **Pollinations without the logo**: with an API key (sk_…, from enter.pollinations.ai) images now come from the current API, `gen.pollinations.ai/image/…`, with the key as a Bearer header. The old address (`image.pollinations.ai/prompt/…`) did not know these keys, so every image was anonymous and carried the pollinations.ai logo. Without a key the old free address is still used. Models: flux (default), zimage, klein, flux.1.1-pro; the old turbo and kontext names fall back to flux. The help text no longer points to the closed auth.pollinations.ai.
+
+## 1.1.20
+
+- **Better AI image prompts**: a new "Image prompts" entry on the Prompts screen (editable) tells the AI to picture what the story is about (a draw ceremony for a draw, women players for women's football, a signing table for a transfer…) with subject, setting, light and camera, and no generic empty-stadium shots. It was a one-line hidden instruction listing stadium, pitch, fans and ball.
+- **The prompts used are kept**: saved on each post (`_kaw_image_prompts`) and written to Logs, marked when a general backup prompt had to be used.
+
+## 1.1.19
+
+- **Stop an article while it is being written**: the Generation list has a Stop button on queued and running articles. A running one stops at its next step or when the AI reply already on its way comes back (it is not saved), and is never put back in the queue. Stopped articles show "Stopped".
+
+## 1.1.18
+
+- Generate → Review: "Feed title" shows only the chosen title and its source (it listed every loaded title), and "Text model" shows the chosen model or "Default model: …" instead of "—" (Generate and Automation).
+
+## 1.1.17
+
+- Generate → Feed: titles dated in the future (a feed's wrong date) are left out, and up to 500 titles from the last 7 days are listed.
+
+## 1.1.16
+
+- **Generate → Topic has two options**: **Keyword** (keyword and language only; facts always come from your feeds + a news search) and **Feed** ("Get titles from feeds" lists the reports fetched in the last 7 days, newest first, with a search box; the article is written from the chosen report and the AI picks the focus keyword). "My notes" and "No sources" are no longer offered on Generate.
+
+## 1.1.15
+
+- Settings → Text AI: the Default model box is under the provider tiles.
+
+## 1.1.14
+
+- **Default model instead of a writing provider**: Settings → Text AI has a "Default model" field at the top: pick any connected provider, then one of its models (setting `text_default`). The "Writes" pill, "Use for writing" buttons and the model boxes on the provider tiles are gone; tiles only connect, test and manage the key. Until a default is chosen, the provider that wrote before keeps writing.
+- **Generate and Automation pick a model the same way**: provider first, then any of its models; empty = the default model.
+
+## 1.1.13
+
+- **A model's last error is shown where you choose models**: on its Text AI tile, in the Generate / Automation Text model list ("— ⚠ High demand, 12 mins ago") and on Model switcher rows and lists. Kinds: High demand, Rate limited, Timed out, Key refused, Model not found, Bad reply. Shown for 6 hours; cleared as soon as the model works again (option `kaw_model_status`).
+- **Busy and rate-limit errors are retried**: the same model is asked again twice, 5 seconds apart, before the next model is tried.
+- **A failed model is paused for 5 minutes** (was 60), and a model you pick yourself in Generate or an automation is always tried first, even while paused.
+
+## 1.1.12
+
+- Settings: Default image provider moved under Model switcher; nothing else moved.
+
 ## 1.1.11
 
 - Settings: Link rules moved under Image failover (right column); nothing else moved.

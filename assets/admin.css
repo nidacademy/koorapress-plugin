@@ -831,3 +831,31 @@ body.kaw-page #wpfooter a { color: #5d6570; }
 .kaw-multi-picker[data-kind="all"] [data-kaw-mm-prov] { min-width: 170px; font-weight: 600; }
 .kaw-multi-picker[data-kind="all"] .kaw-mm-meta { display: inline-flex; gap: 6px; align-items: center; }
 .kaw-app .kaw-ta-use[hidden] { display: none; }
+
+/* Last error of a model (1.1.13) */
+.kaw-app .kaw-mstatus { display: flex; gap: 6px; align-items: flex-start; margin: 8px 0 0; padding: 7px 10px; border-radius: 8px; background: #fff7e6; color: #8a4b00; font-size: 12px; line-height: 1.4; }
+.kaw-app .kaw-mstatus .dashicons { font-size: 15px; width: 15px; height: 15px; flex: none; margin-top: 1px; }
+.kaw-app .kaw-mstatus.is-key, .kaw-app .kaw-mstatus.is-gone { background: #fdecec; color: #9b1c1c; }
+.kaw-app .kaw-mstatus-badge { white-space: nowrap; }
+
+/* Default model and one-model pickers (1.1.14) */
+.kaw-app .kaw-ta-default { background: #fff; border: 1px solid var(--kaw-line, #e5e7eb); border-radius: 12px; padding: 12px 14px 14px; margin-top: 12px; }
+.kaw-app .kaw-ta-default-head { display: flex; flex-direction: column; gap: 2px; margin-bottom: 8px; }
+.kaw-app .kaw-ta-default-head strong { font-size: 13.5px; }
+.kaw-app .kaw-ta-default-head span { font-size: 12.5px; color: var(--kaw-muted, #6b7280); }
+.kaw-app .kaw-multi-picker[data-single] .kaw-mm-num { display: none; }
+.kaw-app .kaw-multi-picker[data-single] .kaw-mm-empty { margin: 0 0 8px; }
+
+/* Generate → Feed title picker (1.1.16) */
+.kaw-app .kaw-feedpick { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.kaw-app .kaw-feedpick-chosen { margin: 0; padding: 10px 12px; border: 1px solid var(--kaw-line, #e5e7eb); border-radius: 10px; background: #f8fafc; width: 100%; box-sizing: border-box; display: flex; flex-direction: column; gap: 2px; }
+.kaw-app .kaw-feedpick-panel { width: 100%; border: 1px solid var(--kaw-line, #e5e7eb); border-radius: 10px; background: #fff; overflow: hidden; }
+.kaw-app .kaw-feedpick-search { width: 100%; box-sizing: border-box; border: 0; border-bottom: 1px solid var(--kaw-line, #e5e7eb); border-radius: 0; padding: 10px 12px; }
+.kaw-app .kaw-feedpick-list { list-style: none; margin: 0; padding: 0; max-height: 340px; overflow-y: auto; }
+.kaw-app .kaw-feedpick-item { padding: 9px 12px; border-bottom: 1px solid #f1f5f9; cursor: pointer; display: flex; flex-direction: column; gap: 2px; }
+.kaw-app .kaw-feedpick-item:hover, .kaw-app .kaw-feedpick-item:focus { background: #f1f5ff; outline: none; }
+.kaw-app .kaw-feedpick-item.is-on { background: #eef2ff; }
+.kaw-app .kaw-feedpick-item strong, .kaw-app .kaw-feedpick-chosen strong { font-weight: 600; unicode-bidi: plaintext; text-align: start; }
+.kaw-app .kaw-feedpick-meta { font-size: 12px; color: var(--kaw-muted, #6b7280); display: flex; gap: 6px; align-items: center; }
+.kaw-app .kaw-feedpick-none { padding: 12px; color: var(--kaw-muted, #6b7280); }
+.kaw-app .kaw-feedpick [hidden] { display: none !important; }
