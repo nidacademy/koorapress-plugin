@@ -21,6 +21,8 @@ class KAW_Admin {
 		add_action( 'wp_ajax_kaw_models', array( __CLASS__, 'ajax_models' ) );
 		add_action( 'wp_ajax_kaw_jobs', array( __CLASS__, 'ajax_jobs' ) );
 		add_action( 'wp_ajax_kaw_img_test', array( __CLASS__, 'ajax_img_test' ) );
+		add_action( 'wp_ajax_kaw_text_test', array( __CLASS__, 'ajax_text_test' ) );
+		add_action( 'wp_ajax_kaw_text_models', array( __CLASS__, 'ajax_text_models' ) );
 		// Publish scheduled posts WordPress missed (quiet sites, cached pages).
 		add_action( 'admin_init', array( 'KAW_Schedule', 'catch_up' ) );
 	}
@@ -78,6 +80,83 @@ class KAW_Admin {
 			'image'   => 'data:image/jpeg;base64,' . base64_encode( $jpg ),
 			'message' => sprintf( 'Works: %d×%d image in %ss with %s.', $w, $h, $secs, $model ? $model : KAW_Images::label( $id ) ) . ( $img['credit'] ? ' ' . $img['credit'] : '' ),
 		) );
+	}
+
+	/** Settings for a Text AI Test / Load button: the saved ones, with the values typed in the row. */
+	private static function typed_text_config( $pid ) {
+		$cfg = KAW_Providers::config( $pid );
+		$key = trim( sanitize_text_field( wp_unslash( $_POST['key'] ?? '' ) ) );
+		if ( '' !== $key ) {
+			$cfg['key'] = $key;
+		}
+		$acc = preg_replace( '/[^A-Za-z0-9]/', '', wp_unslash( $_POST['account'] ?? '' ) );
+		if ( '' !== $acc ) {
+			$cfg['account'] = $acc;
+		}
+		if ( isset( $_POST['effort'] ) && in_array( $_POST['effort'], array( 'low', 'medium', 'high' ), true ) ) {
+			$cfg['effort'] = sanitize_key( $_POST['effort'] );
+		}
+		return $cfg;
+	}
+
+	/** "Test" button of a Text AI provider: one short JSON request with the values typed in the row. */
+	public static function ajax_text_test() {
+		check_ajax_referer( 'kaw_text_test' );
+		if ( ! current_user_can( self::CAP ) ) {
+			wp_send_json_error( 'Not allowed.', 403 );
+		}
+		$pid = sanitize_key( $_POST['provider'] ?? '' );
+		if ( ! in_array( $pid, KAW_Providers::ids(), true ) ) {
+			wp_send_json_error( 'Unknown provider.' );
+		}
+		$cfg   = self::typed_text_config( $pid );
+		$model = KAW_Settings::model_id( wp_unslash( $_POST['model'] ?? '' ) );
+		$model = $model ? $model : $cfg['model'];
+		if ( ! KAW_Providers::configured( $pid, $cfg ) ) {
+			wp_send_json_error( 'cloudflare' === $pid ? 'Enter the account ID and the token first.' : 'Enter the key first.' );
+		}
+		$msgs = array(
+			array( 'role' => 'system', 'content' => 'You answer in JSON only.' ),
+			array( 'role' => 'user', 'content' => 'Reply with this JSON object, with the Arabic word for "football" as the value: {"word": "..."}' ),
+		);
+		$t0 = microtime( true );
+		if ( 'openrouter' === $pid ) {
+			if ( '' !== trim( (string) ( $_POST['key'] ?? '' ) ) ) {
+				wp_send_json_error( 'Save the settings first, then test the OpenRouter key.' );
+			}
+			$r = KAW_AI::chat( $msgs, array( 'model' => $model, 'max_tokens' => 2000, 'timeout' => 60, 'reasoning' => 'low' ) );
+		} else {
+			$r = KAW_Providers::chat( $pid, $model, $msgs, array( 'max_tokens' => 2000, 'timeout' => 60, 'reasoning' => 'low', 'temperature' => 0.2 ), $cfg );
+		}
+		$secs = round( microtime( true ) - $t0, 1 );
+		if ( is_wp_error( $r ) ) {
+			wp_send_json_error( $r->get_error_message() . ' (' . $secs . 's)' );
+		}
+		$data = KAW_AI::parse_json( $r['content'] );
+		$word = is_array( $data ) && isset( $data['word'] ) && is_string( $data['word'] ) ? $data['word'] : '';
+		if ( '' === $word ) {
+			wp_send_json_error( sprintf( '%s answered in %ss, but not in JSON, so it cannot write articles: %s', KAW_Providers::nice( $r['model'] ), $secs, mb_substr( $r['content'], 0, 120 ) ) );
+		}
+		wp_send_json_success( array(
+			'message' => sprintf( 'Works: %s answered "%s" in %ss (%d + %d tokens, $%s).', KAW_Providers::nice( $r['model'] ), $word, $secs, $r['usage']['prompt_tokens'], $r['usage']['completion_tokens'], number_format( (float) $r['usage']['cost'], 5 ) ),
+		) );
+	}
+
+	/** "Load" button of a Text AI provider: its model list. */
+	public static function ajax_text_models() {
+		check_ajax_referer( 'kaw_text_test' );
+		if ( ! current_user_can( self::CAP ) ) {
+			wp_send_json_error( 'Not allowed.', 403 );
+		}
+		$pid = sanitize_key( $_POST['provider'] ?? '' );
+		if ( ! in_array( $pid, KAW_Providers::ids(), true ) || 'openrouter' === $pid ) {
+			wp_send_json_error( 'Unknown provider.' );
+		}
+		$list = KAW_Providers::models( $pid, self::typed_text_config( $pid ), true );
+		if ( is_wp_error( $list ) ) {
+			wp_send_json_error( $list->get_error_message() );
+		}
+		wp_send_json_success( $list );
 	}
 
 	/** Live Generation panel contents (polled by the dashboard while jobs run). */
@@ -138,6 +217,7 @@ class KAW_Admin {
 			'nonce'     => wp_create_nonce( 'kaw_models' ),
 			'jobsNonce' => wp_create_nonce( 'kaw_jobs' ),
 			'imgNonce'  => wp_create_nonce( 'kaw_img_test' ),
+			'textNonce' => wp_create_nonce( 'kaw_text_test' ),
 		) );
 	}
 
@@ -160,7 +240,8 @@ class KAW_Admin {
 			'-logs'       => array( 'Logs', 'list-view' ),
 		);
 
-		$model = preg_replace( '#^[^/]+/#', '', (string) $s['model'] );
+		list( $mpid, $model ) = KAW_Providers::split( KAW_AI::default_model() );
+		$model = 'openrouter' === $mpid ? preg_replace( '#^[^/]+/#', '', $model ) : $model;
 		echo '<div class="kaw-app">';
 		echo '<div class="kaw-header"><div class="kaw-brand"><div class="kaw-logo">' . self::icon( 'edit-page' ) . '</div><div><h1>KooraPress Plugin</h1><p>'
 			. '<span>' . esc_html( $model ) . '</span>'
@@ -191,8 +272,8 @@ class KAW_Admin {
 
 		self::notice();
 
-		if ( ! KAW_Settings::api_key() && '-settings' !== $current ) {
-			echo '<div class="kaw-notice is-warning">' . self::icon( 'warning' ) . '<span>OpenRouter API key is missing. <a href="' . esc_url( admin_url( 'admin.php?page=' . self::SLUG . '-settings' ) ) . '">Add it in Settings</a> to start writing articles.</span></div>';
+		if ( ! KAW_AI::ready() && '-settings' !== $current ) {
+			echo '<div class="kaw-notice is-warning">' . self::icon( 'warning' ) . '<span>No text AI provider is set up. <a href="' . esc_url( admin_url( 'admin.php?page=' . self::SLUG . '-settings' ) ) . '">Add a key in Settings → Text AI</a> to start writing articles.</span></div>';
 		}
 	}
 
@@ -348,8 +429,8 @@ class KAW_Admin {
 				break;
 
 			case 'generate':
-				if ( ! KAW_Settings::api_key() ) {
-					$msg  = 'OpenRouter API key is not set.';
+				if ( ! KAW_AI::ready() ) {
+					$msg  = 'No text AI provider is set up (Settings → Text AI).';
 					$type = 'error';
 					break;
 				}
@@ -525,8 +606,8 @@ class KAW_Admin {
 				break;
 
 			case 'repair_post':
-				if ( ! KAW_Settings::api_key() ) {
-					$msg  = 'OpenRouter API key is not set.';
+				if ( ! KAW_AI::ready() ) {
+					$msg  = 'No text AI provider is set up (Settings → Text AI).';
 					$type = 'error';
 					break;
 				}
@@ -562,8 +643,8 @@ class KAW_Admin {
 				break;
 
 			case 'write_story':
-				if ( ! KAW_Settings::api_key() ) {
-					$msg  = 'OpenRouter API key is not set.';
+				if ( ! KAW_AI::ready() ) {
+					$msg  = 'No text AI provider is set up (Settings → Text AI).';
 					$type = 'error';
 					break;
 				}
@@ -1587,28 +1668,22 @@ class KAW_Admin {
 		echo '<div class="kaw-grid-2"><div>';
 
 		// Text AI.
-		self::panel_open( 'Text AI · OpenRouter', 'superhero', 'Writes every article. One key gives access to Claude, GPT, Gemini, DeepSeek, Llama…' );
-		echo '<div class="kaw-panel-body is-flush">';
-		if ( defined( 'KAW_OPENROUTER_KEY' ) && KAW_OPENROUTER_KEY ) {
-			self::field( 'API key', '<span class="kaw-badge is-green">' . self::icon( 'lock' ) . 'Set in wp-config.php</span>' );
-		} else {
-			self::field(
-				'API key',
-				'<input type="password" id="kaw-key" autocomplete="new-password" name="' . self::name( 'api_key' ) . '" placeholder="' . ( $s['api_key'] ? '•••••••••••• saved, leave blank to keep' : 'sk-or-v1-…' ) . '">'
-				. ( $s['api_key'] ? '<p class="kaw-help"><span class="kaw-badge is-green">' . self::icon( 'yes' ) . 'Key saved</span></p>' : '' ),
-				'Create one at openrouter.ai/keys. Or define KAW_OPENROUTER_KEY in wp-config.php.',
-				'kaw-key'
-			);
+		$tready = count( KAW_Providers::available() );
+		self::panel_open( 'Text AI', 'superhero', 'Writes every article. ' . $tready . ' ready · tried from top to bottom: when one fails, the next one writes. Use the arrows to change the order.' );
+		echo '<div class="kaw-panel-body is-flush kaw-providers" data-kaw-providers="text">';
+		$tcat = KAW_Providers::catalog();
+		foreach ( KAW_Providers::order() as $pid ) {
+			self::text_provider_row( $pid, $tcat[ $pid ], $s );
 		}
-		self::field( 'Temperature', self::setting_num( 'temperature', 0, 1.5, 0.1 ), 'Lower is more factual, higher is more creative.', 'kaw-temperature' );
-		self::field( 'Max output tokens', self::setting_num( 'max_tokens', 1000, 32000, 100 ), 'Includes the model\'s thinking. 24000 suits Arabic articles; raised automatically for long articles.', 'kaw-max_tokens' );
-		self::field( 'Monthly budget', '<div class="kaw-inline-fields">$ ' . self::setting_num( 'monthly_budget', 0, 100000 ) . ' USD</div>', 'Writing pauses when reached. 0 = no limit. Spent this month: $' . number_format( KAW_Logger::month_cost(), 2 ), 'kaw-monthly_budget' );
+		echo '</div><div class="kaw-panel-body is-flush">';
+		self::field( 'Temperature', self::setting_num( 'temperature', 0, 1.5, 0.1 ), 'Lower is more factual, higher is more creative. Claude and some newer models ignore it.', 'kaw-temperature' );
+		self::field( 'Max output tokens', self::setting_num( 'max_tokens', 1000, 32000, 100 ), 'Includes the model\'s thinking. 24000 suits Arabic articles; raised automatically for long articles. Models with a lower limit get their own limit.', 'kaw-max_tokens' );
+		self::field( 'Monthly budget', '<div class="kaw-inline-fields">$ ' . self::setting_num( 'monthly_budget', 0, 100000 ) . ' USD</div>', 'Counts every provider. Writing pauses when reached. 0 = no limit. Spent this month: $' . number_format( KAW_Logger::month_cost(), 2 ), 'kaw-monthly_budget' );
 		echo '</div></section>';
 
 		// Default models.
-		self::panel_open( 'Default models', 'star-filled', 'Used everywhere unless Generate or Automation picks another one' );
+		self::panel_open( 'Default image provider', 'star-filled', 'Used everywhere unless Generate or Automation picks another one. The text model is set in each Text AI provider above.' );
 		echo '<div class="kaw-panel-body is-flush">';
-		self::field( 'Text model', self::model_picker( self::name( 'model' ), $s['model'], 'kaw-model' ), 'Any OpenRouter model ID. Click Browse to see every model with its price.', 'kaw-model' );
 		$opts = array( 'auto' => 'Automatic: first ready provider in your order' );
 		foreach ( KAW_Images::order() as $pid ) {
 			$opts[ $pid ] = KAW_Images::label( $pid ) . ( KAW_Images::ready( $pid ) ? '' : ' (not set up)' );
@@ -1732,6 +1807,89 @@ class KAW_Admin {
 		$html .= '<template data-kaw-mylink-template>' . $row( '__i__', array() ) . '</template>';
 		$html .= '<button type="button" class="kaw-btn is-sm" data-kaw-mylink-add>' . self::icon( 'plus-alt2' ) . 'Add link</button>';
 		return $html . '</div>';
+	}
+
+	/** One provider card of Settings → Text AI. */
+	private static function text_provider_row( $pid, array $p, array $s ) {
+		$c      = KAW_Providers::config( $pid );
+		$saved  = (array) ( ( (array) $s['text_providers'] )[ $pid ] ?? array() );
+		$base   = KAW_Settings::OPTION . '[text_providers][' . $pid . ']';
+		$ready  = KAW_Providers::configured( $pid, $c );
+		$inconf = KAW_Providers::key_in_config( $pid );
+		$own    = 'openrouter' === $pid ? '' !== (string) $s['api_key'] : '' !== (string) ( $saved['key'] ?? '' );
+		$shared = ! $own && ! $inconf && $ready && ! empty( $p['shared'] );
+		$first  = KAW_Providers::available();
+		$first  = $first ? $first[0] : '';
+
+		if ( ! $c['enabled'] ) {
+			$badge = '<span class="kaw-badge">Off</span>';
+		} elseif ( ! $ready ) {
+			$badge = '<span class="kaw-badge is-amber">Needs a key</span>';
+		} elseif ( $first === $pid ) {
+			$badge = '<span class="kaw-badge is-green">Writes first</span>';
+		} else {
+			$badge = '<span class="kaw-badge is-green">Ready · backup</span>';
+		}
+
+		echo '<details class="kaw-prov" data-kaw-provider="' . esc_attr( $pid ) . '"' . ( ( $c['enabled'] && ! $ready ) ? ' open' : '' ) . '>';
+		echo '<input type="hidden" name="' . esc_attr( KAW_Settings::OPTION . '[text_order][]' ) . '" value="' . esc_attr( $pid ) . '">';
+		echo '<summary><span class="kaw-prov-order"><button type="button" class="kaw-icon-btn" data-kaw-up aria-label="Move up">' . self::icon( 'arrow-up-alt2' ) . '</button><button type="button" class="kaw-icon-btn" data-kaw-down aria-label="Move down">' . self::icon( 'arrow-down-alt2' ) . '</button></span>'
+			. '<span class="kaw-prov-name">' . esc_html( $p['label'] ) . '<small class="kaw-prov-model">' . esc_html( $c['model'] ) . '</small></span>'
+			. '<span class="kaw-prov-tags">' . ( $p['free'] ? '<span class="kaw-chip is-free">Free tier</span>' : '<span class="kaw-chip">Paid</span>' ) . $badge . '</span></summary>';
+		echo '<div class="kaw-prov-body">';
+		echo '<p class="kaw-help">' . esc_html( $p['note'] ) . ' <a href="' . esc_url( $p['site'] ) . '" target="_blank" rel="noopener">Get a key ↗</a></p>';
+		echo self::switch_html( $base . '[enabled]', $c['enabled'], 'Use ' . $p['label'] );
+		echo '<div class="kaw-prov-grid">';
+		if ( isset( $p['fields']['account'] ) ) {
+			echo '<label>' . esc_html( $p['fields']['account'] ) . '<input type="text" name="' . esc_attr( $base . '[account]' ) . '" value="' . esc_attr( $saved['account'] ?? '' ) . '" placeholder="' . esc_attr( '' !== $c['account'] && empty( $saved['account'] ) ? 'From Image providers: ' . $c['account'] : '' ) . '" data-kaw-account autocomplete="off"></label>';
+		}
+		if ( $inconf ) {
+			echo '<label>' . esc_html( $p['fields']['key'] ) . '<span class="kaw-badge is-green">' . self::icon( 'lock' ) . 'Set in wp-config.php</span></label>';
+		} else {
+			$name = 'openrouter' === $pid ? self::name( 'api_key' ) : $base . '[key]';
+			$ph   = $own ? '•••••••• saved, leave blank to keep' : ( $shared ? 'Using the Image providers key' : '' );
+			echo '<label>' . esc_html( $p['fields']['key'] ) . '<input type="password" name="' . esc_attr( $name ) . '" data-kaw-key autocomplete="new-password" placeholder="' . esc_attr( $ph ) . '"></label>';
+		}
+		if ( 'openrouter' !== $pid ) {
+			echo '<label>Model<span class="kaw-model-row"><input type="text" name="' . esc_attr( $base . '[model]' ) . '" value="' . esc_attr( $saved['model'] ?? '' ) . '" placeholder="' . esc_attr( $p['model'] ) . '" list="kaw-tmodels-' . esc_attr( $pid ) . '" data-kaw-model autocomplete="off">'
+				. '<button type="button" class="kaw-btn is-sm" data-kaw-tload title="Load this provider\'s models">' . self::icon( 'download' ) . '<span>Load</span></button></span></label>';
+		}
+		if ( 'anthropic' === $pid ) {
+			echo '<label>Thinking' . self::select_html( $base . '[effort]', array( 'low' => 'Low: fastest, cheapest', 'medium' => 'Medium (recommended)', 'high' => 'High: slowest, most careful' ), $c['effort'], '', ' data-kaw-effort' ) . '</label>';
+		}
+		echo '</div>';
+		if ( 'openrouter' === $pid ) {
+			echo '<div class="kaw-prov-wide"><span class="kaw-prov-label">Model</span>' . self::model_picker( self::name( 'model' ), $s['model'], 'kaw-model' ) . '<p class="kaw-help">Any OpenRouter model ID. Click Browse to see every model with its price. Generate and Automation can pick another OpenRouter model.</p></div>';
+		} else {
+			$price = KAW_Providers::price( $pid, $c['model'] );
+			$auto  = $price ? sprintf( 'now $%s in / $%s out', self::money( $price[0] ), self::money( $price[1] ) ) : 'unknown: type it, or its cost counts as $0';
+			echo '<div class="kaw-prov-grid kaw-prov-price">'
+				. '<label>Price in, $ per 1M tokens<input type="number" min="0" step="0.0001" name="' . esc_attr( $base . '[price_in]' ) . '" value="' . esc_attr( $saved['price_in'] ?? '' ) . '" placeholder="Automatic"></label>'
+				. '<label>Price out, $ per 1M tokens<input type="number" min="0" step="0.0001" name="' . esc_attr( $base . '[price_out]' ) . '" value="' . esc_attr( $saved['price_out'] ?? '' ) . '" placeholder="Automatic"></label>'
+				. '</div><p class="kaw-help">For the monthly budget. Empty = automatic (' . esc_html( $auto ) . ').' . ( 'cloudflare' === $pid ? ' Cloudflare is counted as free unless you type a price.' : '' ) . '</p>';
+		}
+		echo '<div class="kaw-prov-foot">';
+		echo '<button type="button" class="kaw-btn is-sm" data-kaw-test>' . self::icon( 'yes-alt' ) . '<span>Test</span></button>';
+		if ( $own && ! $inconf ) {
+			$clear = 'openrouter' === $pid ? '' : '<label class="kaw-prov-clear"><input type="checkbox" name="' . esc_attr( $base . '[clear]' ) . '" value="1"> Remove saved key</label>';
+			echo $clear;
+		}
+		echo '<span class="kaw-sub">The test sends one short request (costs a tiny fraction of a cent on paid providers).</span>';
+		echo '</div><div class="kaw-prov-test" data-kaw-test-out></div>';
+		echo '</div></details>';
+
+		if ( 'openrouter' !== $pid ) {
+			echo '<datalist id="kaw-tmodels-' . esc_attr( $pid ) . '">';
+			foreach ( $p['models'] as $m ) {
+				echo '<option value="' . esc_attr( $m ) . '"></option>';
+			}
+			echo '</datalist>';
+		}
+	}
+
+	/** Price for display: no trailing zeros. */
+	private static function money( $v ) {
+		return rtrim( rtrim( number_format( (float) $v, 4, '.', '' ), '0' ), '.' );
 	}
 
 	private static function provider_row( $pid, array $p ) {

@@ -91,7 +91,13 @@ class KAW_DB {
 		global $wpdb;
 		$key  = $keep_key ? (string) KAW_Settings::get( 'api_key' ) : '';
 		$imgs = array();
+		$txt  = array();
 		if ( $keep_key ) {
+			foreach ( (array) KAW_Settings::get( 'text_providers' ) as $pid => $p ) {
+				if ( ! empty( $p['key'] ) || ! empty( $p['account'] ) ) {
+					$txt[ $pid ] = array( 'key' => (string) ( $p['key'] ?? '' ), 'account' => (string) ( $p['account'] ?? '' ) );
+				}
+			}
 			foreach ( (array) KAW_Settings::get( 'img_providers' ) as $pid => $p ) {
 				if ( ! empty( $p['key'] ) || ! empty( $p['account'] ) ) {
 					$imgs[ $pid ] = array( 'key' => (string) ( $p['key'] ?? '' ), 'account' => (string) ( $p['account'] ?? '' ) );
@@ -132,19 +138,22 @@ class KAW_DB {
 		self::install();
 		KAW_Feeds::seed_defaults();
 		KAW_Settings::seed_defaults();
-		if ( '' !== $key || $imgs ) {
+		if ( '' !== $key || $imgs || $txt ) {
 			// Written straight to the option: the defaults just seeded are already clean.
 			$s            = (array) get_option( KAW_Settings::OPTION, array() );
 			$s['api_key'] = $key;
 			foreach ( $imgs as $pid => $p ) {
 				$s['img_providers'][ $pid ] = array_merge( (array) ( $s['img_providers'][ $pid ] ?? array( 'enabled' => 0 ) ), $p );
 			}
+			foreach ( $txt as $pid => $p ) {
+				$s['text_providers'][ $pid ] = array_merge( (array) ( $s['text_providers'][ $pid ] ?? array( 'enabled' => 0 ) ), $p );
+			}
 			remove_all_filters( 'sanitize_option_' . KAW_Settings::OPTION );
 			update_option( KAW_Settings::OPTION, $s, false );
 		}
 		KAW_Scheduler::schedule();
 
-		$summary = array( 'items' => $items, 'logs' => $logs, 'trashed' => $trashed, 'kept_key' => '' !== $key || (bool) $imgs );
+		$summary = array( 'items' => $items, 'logs' => $logs, 'trashed' => $trashed, 'kept_key' => '' !== $key || (bool) $imgs || (bool) $txt );
 		KAW_Logger::info( 'reset', 'Plugin reset to defaults.', $summary );
 		return $summary;
 	}

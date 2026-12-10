@@ -946,18 +946,26 @@
 		} );
 	}
 
-	/* Settings → Image providers: order arrows and Test buttons. */
+	/* Settings → Text AI and Image providers: order arrows, Test and Load buttons. */
 	function providers() {
-		var box = document.querySelector( '[data-kaw-providers]' );
-		if ( ! box ) {
-			return;
-		}
+		document.querySelectorAll( '[data-kaw-providers]' ).forEach( providerBox );
+	}
+
+	function providerBox( box ) {
+		var text   = 'text' === box.dataset.kawProviders;
+		var prefix = text ? 'kaw-tmodels-' : 'kaw-models-';
 		box.addEventListener( 'click', function ( e ) {
 			var up   = e.target.closest( '[data-kaw-up]' );
 			var down = e.target.closest( '[data-kaw-down]' );
 			var test = e.target.closest( '[data-kaw-test]' );
+			var load = e.target.closest( '[data-kaw-tload]' );
 			var row  = e.target.closest( '[data-kaw-provider]' );
 			if ( ! row ) {
+				return;
+			}
+			if ( load ) {
+				e.preventDefault();
+				loadTextModels( row, load );
 				return;
 			}
 			if ( up || down ) {
@@ -965,7 +973,7 @@
 				e.preventDefault();
 				var sib = up ? prevRow( row ) : nextRow( row );
 				if ( sib ) {
-					var list = document.getElementById( 'kaw-models-' + row.dataset.kawProvider );
+					var list = document.getElementById( prefix + row.dataset.kawProvider );
 					if ( up ) {
 						box.insertBefore( row, sib );
 					} else {
@@ -982,7 +990,11 @@
 				return;
 			}
 			if ( test ) {
-				runTest( row, test );
+				if ( text ) {
+					runTextTest( row, test );
+				} else {
+					runTest( row, test );
+				}
 			}
 		} );
 
@@ -1000,6 +1012,89 @@
 			}
 			return n;
 		}
+	}
+
+	/* Values typed in a Text AI row, for its Test and Load buttons. */
+	function textForm( row, action ) {
+		var body = new FormData();
+		var get  = function ( sel ) {
+			var f = row.querySelector( sel );
+			return f ? f.value : '';
+		};
+		body.append( 'action', action );
+		body.append( '_ajax_nonce', window.KAW.textNonce );
+		body.append( 'provider', row.dataset.kawProvider );
+		body.append( 'key', get( '[data-kaw-key]' ) );
+		body.append( 'model', get( '[data-kaw-model]' ) || get( '[data-kaw-model-input]' ) );
+		body.append( 'account', get( '[data-kaw-account]' ) );
+		if ( row.querySelector( '[data-kaw-effort]' ) ) {
+			body.append( 'effort', get( '[data-kaw-effort]' ) );
+		}
+		return body;
+	}
+
+	function textPost( body ) {
+		return fetch( window.KAW.ajax, { method: 'POST', body: body, credentials: 'same-origin' } ).then( function ( r ) {
+			return r.json();
+		} );
+	}
+
+	function runTextTest( row, btn ) {
+		var out = row.querySelector( '[data-kaw-test-out]' );
+		btn.disabled = true;
+		btn.querySelector( 'span:last-child' ).textContent = 'Testing…';
+		out.textContent = '';
+		out.appendChild( el( 'span', 'kaw-sub', 'Sending one short request…' ) );
+		textPost( textForm( row, 'kaw_text_test' ) )
+			.then( function ( res ) {
+				out.textContent = '';
+				if ( ! res || ! res.success ) {
+					out.appendChild( el( 'span', 'kaw-badge is-red', 'Failed: ' + ( res && res.data ? res.data : 'no answer' ) ) );
+					return;
+				}
+				out.appendChild( el( 'span', 'kaw-badge is-green', res.data.message ) );
+			} )
+			.catch( function ( err ) {
+				out.textContent = '';
+				out.appendChild( el( 'span', 'kaw-badge is-red', 'Failed: ' + err.message ) );
+			} )
+			.finally( function () {
+				btn.disabled = false;
+				btn.querySelector( 'span:last-child' ).textContent = 'Test';
+			} );
+	}
+
+	function loadTextModels( row, btn ) {
+		var out  = row.querySelector( '[data-kaw-test-out]' );
+		var list = document.getElementById( 'kaw-tmodels-' + row.dataset.kawProvider );
+		var box  = row.querySelector( '[data-kaw-model]' );
+		btn.disabled = true;
+		out.textContent = '';
+		textPost( textForm( row, 'kaw_text_models' ) )
+			.then( function ( res ) {
+				if ( ! res || ! res.success ) {
+					out.appendChild( el( 'span', 'kaw-badge is-red', 'Could not load models: ' + ( res && res.data ? res.data : 'no answer' ) ) );
+					return;
+				}
+				if ( list ) {
+					list.textContent = '';
+					res.data.forEach( function ( id ) {
+						var o = document.createElement( 'option' );
+						o.value = id;
+						list.appendChild( o );
+					} );
+				}
+				out.appendChild( el( 'span', 'kaw-badge is-green', res.data.length + ' models loaded: click the Model box to pick one.' ) );
+				if ( box ) {
+					box.focus();
+				}
+			} )
+			.catch( function ( err ) {
+				out.appendChild( el( 'span', 'kaw-badge is-red', 'Could not load models: ' + err.message ) );
+			} )
+			.finally( function () {
+				btn.disabled = false;
+			} );
 	}
 
 	function runTest( row, btn ) {

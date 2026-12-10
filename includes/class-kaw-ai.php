@@ -2,7 +2,8 @@
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Minimal OpenRouter chat completions client.
+ * Text AI client: OpenRouter chat completions, plus the direct providers of KAW_Providers
+ * (a model written "provider::model" goes to that provider).
  */
 class KAW_AI {
 
@@ -53,12 +54,16 @@ class KAW_AI {
 	 * @return array|WP_Error { content, model, usage: {prompt_tokens, completion_tokens, cost} }
 	 */
 	public static function chat( array $messages, array $opts = array() ) {
+		$model = (string) ( $opts['model'] ?? self::default_model() );
+		list( $pid, $bare ) = KAW_Providers::split( $model );
+		if ( 'openrouter' !== $pid ) {
+			return self::chat_direct( $pid, $bare, $messages, $opts );
+		}
 		$key = KAW_Settings::api_key();
 		if ( ! $key ) {
 			return new WP_Error( 'kaw_no_key', 'OpenRouter API key is not set.' );
 		}
 
-		$model   = (string) ( $opts['model'] ?? KAW_Settings::get( 'model' ) );
 		$timeout = (int) ( $opts['timeout'] ?? 180 );
 		if ( self::is_free( $model ) ) {
 			$timeout = min( $timeout, self::FREE_TIMEOUT );
@@ -140,6 +145,81 @@ class KAW_AI {
 		);
 	}
 
+	/** chat() for a direct provider: same time limits, heartbeat and reply shape. */
+	private static function chat_direct( $pid, $model, array $messages, array $opts ) {
+		$left = self::time_left();
+		if ( $left < 30 ) {
+			return new WP_Error( 'kaw_time', 'Out of time for this article: stopped before the server would stop the worker.' );
+		}
+		$opts['timeout'] = (int) min( (int) ( $opts['timeout'] ?? 180 ), $left - 5 );
+		if ( class_exists( 'KAW_Jobs' ) ) {
+			KAW_Jobs::beat();
+		}
+		self::$active = KAW_Providers::ref( $pid, $model );
+		$r            = KAW_Providers::chat( $pid, $model, $messages, $opts );
+		self::$active = '';
+		if ( class_exists( 'KAW_Jobs' ) ) {
+			KAW_Jobs::beat();
+		}
+		if ( ! is_wp_error( $r ) && empty( $r['usage']['priced'] ) && $r['usage']['completion_tokens'] > 0 && 'cloudflare' !== $pid ) {
+			KAW_Logger::info( 'ai', sprintf( 'No price known for %s, so its cost is counted as $0. Type its price in Settings → Text AI.', $r['model'] ) );
+		}
+		return $r;
+	}
+
+	/** The model used when none is given: the first ready provider's model (OpenRouter's default model when none is ready). */
+	public static function default_model() {
+		$p = KAW_Providers::primary();
+		return '' !== $p ? $p : (string) KAW_Settings::get( 'model' );
+	}
+
+	/** True when at least one text provider can write. */
+	public static function ready() {
+		return (bool) KAW_Providers::available();
+	}
+
+	/**
+	 * Models to try for one request, across providers in the saved order. The OpenRouter
+	 * slot holds the chosen OpenRouter model and its switcher's models; every other provider
+	 * adds its own model. A model picked by hand (Generate, an automation) goes first.
+	 *
+	 * @return string[]
+	 */
+	public static function chain( $first ) {
+		$first   = (string) $first;
+		$default = (string) KAW_Settings::get( 'model' );
+		$ready   = KAW_Providers::available();
+		if ( ! $ready ) {
+			return array( $first );
+		}
+		list( $fpid ) = KAW_Providers::split( $first );
+		$explicit     = '' !== $first && $first !== $default && $first !== KAW_Providers::primary() && in_array( $fpid, $ready, true );
+		$cool         = self::cooling_models();
+		$list         = array();
+		$later        = array();
+		foreach ( $ready as $pid ) {
+			if ( 'openrouter' === $pid ) {
+				$list = array_merge( $list, self::candidates( 'openrouter' === $fpid && '' !== $first ? $first : $default ) );
+				continue;
+			}
+			$ref = KAW_Providers::ref( $pid, KAW_Providers::config( $pid )['model'] );
+			if ( in_array( $ref, self::$skip, true ) ) {
+				continue; // Already tried for this article in an earlier request.
+			}
+			if ( ! empty( $cool[ $ref ] ) ) {
+				$later[] = $ref; // Failed recently: try it after the others.
+			} else {
+				$list[] = $ref;
+			}
+		}
+		$list = array_values( array_unique( array_filter( array_merge( $list, $later ) ) ) );
+		if ( $explicit && ( in_array( $first, $list, true ) || ( 'openrouter' !== $fpid && ! in_array( $first, self::$skip, true ) ) ) ) {
+			$list = array_values( array_diff( $list, array( $first ) ) );
+			array_unshift( $list, $first );
+		}
+		return $list ? $list : array( '' !== $first ? $first : self::default_model() );
+	}
+
 	/* ---------- Model switcher ---------- */
 
 	/** Routers pick a model by themselves, so the switcher replaces them with real model IDs. */
@@ -155,9 +235,9 @@ class KAW_AI {
 		);
 	}
 
-	/** True when the text model switcher is on. */
+	/** True when another model can take over: the switcher is on, or more than one text provider is ready. */
 	public static function switching() {
-		return 'off' !== (string) KAW_Settings::get( 'switch_text' );
+		return 'off' !== (string) KAW_Settings::get( 'switch_text' ) || count( KAW_Providers::available() ) > 1;
 	}
 
 	/**
@@ -284,14 +364,15 @@ class KAW_AI {
 
 	/**
 	 * chat_json() with the model switcher: when a model fails (an error, an empty or cut-off
-	 * reply, or a reply that is not valid JSON after its retry), the next model is tried.
+	 * reply, or a reply that is not valid JSON after its retry), the next model is tried,
+	 * including the models of the other text providers (chain()).
 	 * The cost of every attempt is added to the usage of the returned reply.
 	 *
 	 * @return array|WP_Error chat_json() result; 'model' is the model that answered.
 	 */
 	public static function chat_json_switch( array $messages, array $opts = array() ) {
-		$first = (string) ( $opts['model'] ?? KAW_Settings::get( 'model' ) );
-		$list  = self::candidates( $first );
+		$first = (string) ( $opts['model'] ?? self::default_model() );
+		$list  = self::chain( $first );
 		if ( count( $list ) < 2 ) {
 			self::$tried[] = $list[0];
 			return self::chat_json( $messages, array( 'model' => $list[0] ) + $opts );

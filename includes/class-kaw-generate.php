@@ -77,8 +77,8 @@ class KAW_Generate {
 
 	/** Queue a payload. @return int|WP_Error Job id. */
 	public static function enqueue( array $payload ) {
-		if ( ! KAW_Settings::api_key() ) {
-			return new WP_Error( 'kaw_no_key', 'OpenRouter API key is not set.' );
+		if ( ! KAW_AI::ready() ) {
+			return new WP_Error( 'kaw_no_key', 'No text AI provider is set up (Settings → Text AI).' );
 		}
 		$types = self::types();
 		return KAW_Jobs::enqueue_custom( $payload, $payload['keyword'] . ' · ' . $types[ $payload['type'] ][0] );

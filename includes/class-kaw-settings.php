@@ -27,6 +27,8 @@ class KAW_Settings {
 			'temperature'      => 0.6,
 			'max_tokens'       => 24000,         // Thinking counts against this limit, and Arabic needs more tokens per word: at 10000 Sonnet's reply was cut off.
 			'monthly_budget'   => 20,            // USD, 0 = no limit.
+			'text_providers'   => array( 'openrouter' => array( 'enabled' => 1 ) ), // Text AI providers: enabled, key, account, model, effort, price_in, price_out.
+			'text_order'       => array( 'openrouter', 'anthropic', 'gemini', 'openai', 'deepseek', 'cloudflare' ), // Tried from first to last.
 			'switch_text'      => 'off',         // Model switcher for text: off | free | paid | free_paid.
 			'switch_free_list' => '',            // Free models to try first (one ID per line); the rest of OpenRouter's free models follow.
 			'switch_paid_list' => "qwen/qwen3.5-9b\nanthropic/claude-haiku-5.5\nopenai/gpt-6-luna\ngoogle/gemini-3.1-flash-lite", // Paid models, in order.
@@ -218,6 +220,11 @@ class KAW_Settings {
 		$out['switch_tries']      = min( 10, max( 1, (int) $in['switch_tries'] ) );
 		$out['switch_cooldown']   = min( 1440, max( 0, (int) $in['switch_cooldown'] ) );
 
+		$tids                  = KAW_Providers::ids();
+		$out['text_providers'] = self::text_providers( (array) $in['text_providers'], (array) $old['text_providers'], 'settings' === $section );
+		$torder                = array_values( array_intersect( array_map( 'sanitize_key', (array) $in['text_order'] ), $tids ) );
+		$out['text_order']     = array_values( array_unique( array_merge( $torder, $tids ) ) );
+
 		$ids                  = array_keys( KAW_Images::providers() );
 		$out['img_default']   = in_array( $in['img_default'], array_merge( array( 'auto' ), $ids ), true ) ? $in['img_default'] : 'auto';
 		$out['img_providers'] = self::providers( (array) $in['img_providers'], (array) $old['img_providers'], 'settings' === $section );
@@ -376,6 +383,39 @@ class KAW_Settings {
 				'key'     => sanitize_text_field( $key ),
 				'account' => preg_replace( '/[^A-Za-z0-9]/', '', (string) ( $p['account'] ?? ( $o['account'] ?? '' ) ) ),
 				'model'   => self::model_id( $p['model'] ?? ( $o['model'] ?? '' ) ),
+			);
+		}
+		return $out;
+	}
+
+	/**
+	 * Text AI provider settings. Blank key fields keep the saved key; "clear" removes it.
+	 * OpenRouter's key and model stay in api_key and model.
+	 */
+	private static function text_providers( array $in, array $old, $form ) {
+		$out = array();
+		foreach ( KAW_Providers::ids() as $id ) {
+			$p   = (array) ( $in[ $id ] ?? array() );
+			$o   = (array) ( $old[ $id ] ?? array() );
+			$key = trim( (string) ( $p['key'] ?? '' ) );
+			if ( ! empty( $p['clear'] ) ) {
+				$key = '';
+			} elseif ( '' === $key ) {
+				$key = (string) ( $o['key'] ?? '' );
+			}
+			$price = function ( $k ) use ( $p, $o ) {
+				$v = trim( (string) ( $p[ $k ] ?? ( $o[ $k ] ?? '' ) ) );
+				return '' === $v ? '' : (string) min( 10000, max( 0, round( (float) str_replace( ',', '.', $v ), 4 ) ) );
+			};
+			$effort     = (string) ( $p['effort'] ?? ( $o['effort'] ?? 'medium' ) );
+			$out[ $id ] = array(
+				'enabled'   => $form ? ( empty( $p['enabled'] ) ? 0 : 1 ) : ( empty( $o['enabled'] ) ? 0 : 1 ),
+				'key'       => 'openrouter' === $id ? '' : sanitize_text_field( $key ),
+				'account'   => preg_replace( '/[^A-Za-z0-9]/', '', (string) ( $p['account'] ?? ( $o['account'] ?? '' ) ) ),
+				'model'     => 'openrouter' === $id ? '' : self::model_id( $p['model'] ?? ( $o['model'] ?? '' ) ),
+				'effort'    => in_array( $effort, array( 'low', 'medium', 'high' ), true ) ? $effort : 'medium',
+				'price_in'  => $price( 'price_in' ),
+				'price_out' => $price( 'price_out' ),
 			);
 		}
 		return $out;

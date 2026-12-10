@@ -56,8 +56,8 @@ class KAW_Writer {
 	public static function generate_next( $force = false ) {
 		$s   = KAW_Settings::all();
 		$out = array();
-		if ( ! KAW_Settings::api_key() ) {
-			return array( 'all' => new WP_Error( 'kaw_no_key', 'OpenRouter API key is not set.' ) );
+		if ( ! KAW_AI::ready() ) {
+			return array( 'all' => new WP_Error( 'kaw_no_key', 'No text AI provider is set up (Settings → Text AI).' ) );
 		}
 		if ( (float) $s['monthly_budget'] > 0 && KAW_Logger::month_cost() >= (float) $s['monthly_budget'] ) {
 			KAW_Logger::error( 'budget', 'Monthly budget reached; generation paused.' );

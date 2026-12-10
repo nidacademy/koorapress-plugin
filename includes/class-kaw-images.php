@@ -121,6 +121,16 @@ class KAW_Images {
 			'account' => (string) ( $c['account'] ?? '' ),
 			'model'   => '' !== trim( (string) ( $c['model'] ?? '' ) ) ? trim( $c['model'] ) : (string) ( $def['model'] ?? '' ),
 		);
+		// Gemini and Cloudflare share their key (and account) with the Text AI providers of the same name.
+		if ( in_array( $id, array( 'gemini', 'cloudflare' ), true ) ) {
+			$t = (array) ( ( (array) KAW_Settings::get( 'text_providers' ) )[ $id ] ?? array() );
+			if ( '' === $out['key'] ) {
+				$out['key'] = (string) ( $t['key'] ?? '' );
+			}
+			if ( '' === $out['account'] ) {
+				$out['account'] = (string) ( $t['account'] ?? '' );
+			}
+		}
 		return $out;
 	}
 
