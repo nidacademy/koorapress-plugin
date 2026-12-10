@@ -4,8 +4,9 @@
  *
  * The plugin header says "Update URI: https://github.com/nidacademy/koorapress-plugin",
  * so WordPress asks this class (filter update_plugins_github.com) instead of
- * WordPress.org. A release is a tag like v1.1.0 with koora-autowriter.zip attached;
- * it then shows under Dashboard → Updates like any other plugin update.
+ * WordPress.org. A release is a tag like v1.1.0 with koorapress-plugin.zip attached
+ * (any .zip asset is used; the folder inside must be koora-autowriter/, the installed
+ * plugin's folder); it then shows under Dashboard → Updates like any other plugin update.
  */
 
 defined( 'ABSPATH' ) || exit;
