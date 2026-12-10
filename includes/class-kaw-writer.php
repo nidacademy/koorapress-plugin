@@ -73,7 +73,7 @@ class KAW_Writer {
 				}
 				update_option( 'kaw_last_generate_' . $id, time(), false );
 				$slot       = ( ! $force && ! empty( $a['plan'] ) ) ? KAW_Schedule::next_plan_slot( $id ) : 0;
-				$job        = 'keywords' === $id ? KAW_Keywords::enqueue_next( false ) : KAW_Jobs::enqueue_top( 'auto', false );
+				$job        = 'keywords' === $id ? KAW_Keywords::enqueue_next( false ) : self::enqueue_next_feed( false );
 				$out[ $id ] = $job;
 				if ( $slot && ! is_wp_error( $job ) ) {
 					KAW_Schedule::set_claim( $id, $job, $slot ); // This posting time now has its article: one try.
@@ -90,6 +90,291 @@ class KAW_Writer {
 			delete_transient( self::LOCK );
 		}
 		return $out;
+	}
+
+	/* ---------- Up next (1.1.24): the News feeds automation's coming articles, shown and changed in advance ---------- */
+
+	const NEXT = 'kaw_next_feeds';
+
+	/**
+	 * Your choices for the coming articles, in order: entry 0 is the next article. Each entry: ids = the
+	 * story kept for it (empty = the top story at writing time), opts = type/model/… for that article.
+	 */
+	public static function queue_get() {
+		$raw = get_option( self::NEXT, array() );
+		$raw = is_array( $raw ) ? $raw : array();
+		$q   = isset( $raw['queue'] ) ? (array) $raw['queue'] : ( $raw ? array( $raw ) : array() ); // 1.1.24 beta kept one entry.
+		return array_map( array( __CLASS__, 'entry' ), array_values( $q ) );
+	}
+
+	private static function entry( $e ) {
+		$e         = wp_parse_args( is_array( $e ) ? $e : array(), array( 'ids' => array(), 'title' => '', 'picked' => false, 'opts' => array() ) );
+		$e['ids']  = array_values( array_filter( array_map( 'intval', (array) $e['ids'] ) ) );
+		$e['opts'] = array_filter( (array) $e['opts'], function ( $v ) {
+			return null !== $v && '' !== $v;
+		} );
+		return $e;
+	}
+
+	public static function queue_save( array $q ) {
+		$q = array_map( array( __CLASS__, 'entry' ), array_values( $q ) );
+		while ( $q && ! end( $q )['ids'] && ! end( $q )['opts'] ) {
+			array_pop( $q ); // Trailing "top story, automation settings" entries say nothing.
+		}
+		if ( $q ) {
+			update_option( self::NEXT, array( 'queue' => $q ), false );
+		} else {
+			delete_option( self::NEXT );
+		}
+	}
+
+	/** Change the entry of one coming article (0 = next). */
+	public static function row_set( $row, array $changes ) {
+		$row = max( 0, min( 20, (int) $row ) );
+		$q   = self::queue_get();
+		while ( count( $q ) <= $row ) {
+			$q[] = self::entry( array() );
+		}
+		$q[ $row ] = self::entry( array_merge( $q[ $row ], $changes ) );
+		self::queue_save( $q );
+	}
+
+	/** Per-article choices kept from a form: empty = the automation's own setting. */
+	public static function next_clean_opts( array $in ) {
+		$out   = array();
+		$types = KAW_Generate::types();
+		if ( ! empty( $in['type'] ) && isset( $types[ $in['type'] ] ) ) {
+			$out['type'] = sanitize_key( $in['type'] );
+		}
+		if ( ! empty( $in['model'] ) ) {
+			$out['model'] = sanitize_text_field( wp_unslash( $in['model'] ) );
+		}
+		if ( ! empty( $in['featured'] ) && in_array( $in['featured'], array( 'branded', 'ai_branded', 'ai', 'none' ), true ) ) {
+			$out['featured'] = $in['featured'];
+		}
+		if ( isset( $in['images'] ) && '' !== (string) $in['images'] ) {
+			$out['images'] = max( 0, min( 6, (int) $in['images'] ) );
+		}
+		if ( ! empty( $in['category'] ) && (int) $in['category'] > 0 ) {
+			$out['category'] = (int) $in['category'];
+		}
+		return $out;
+	}
+
+	/**
+	 * The kept story of an entry when it can still be written, else null (the entry falls back to
+	 * the top story; logged once when $log).
+	 */
+	private static function kept_story( array &$e, $log = true ) {
+		if ( ! $e['ids'] ) {
+			return null;
+		}
+		$st = KAW_Selector::story_from_ids( $e['ids'] );
+		$ok = $st;
+		if ( $st ) {
+			foreach ( $st['items'] as $it ) {
+				// A story picked from the feed titles may have been written before; one already queued,
+				// or (for a top story you kept) no longer waiting, has gone.
+				if ( 'queued' === $it->status || ( ! $e['picked'] && 'new' !== $it->status ) ) {
+					$ok = null;
+					break;
+				}
+			}
+		}
+		if ( ! $ok ) {
+			if ( $log ) {
+				KAW_Logger::info( 'auto', sprintf( 'The story kept for a coming article ("%s") is no longer available; the top story is used instead.', $e['title'] ) );
+			}
+			$e['ids']    = array();
+			$e['title']  = '';
+			$e['picked'] = false;
+		}
+		return $ok;
+	}
+
+	/** Coming write and publish times: [ write => ts, publish => ts|0 ] for $n articles. */
+	public static function coming_times( $n ) {
+		$a   = self::automations()['feeds'];
+		$out = array();
+		if ( ! empty( $a['plan'] ) ) {
+			$plan  = KAW_Schedule::plan( 'feeds' );
+			$slot  = KAW_Schedule::next_plan_slot( 'feeds' );
+			$taken = array();
+			for ( $i = 0; $i < $n; $i++ ) {
+				if ( $i ) {
+					$taken[ wp_date( 'Y-m-d H:i', $slot ) ] = true;
+					$slot = KAW_Schedule::next_slot( $plan, $taken + KAW_Schedule::taken_keys(), $slot + 60 );
+				}
+				$w     = max( time(), $slot - KAW_Schedule::LEAD );
+				$out[] = array( 'write' => (int) ( ceil( $w / 900 ) * 900 ), 'publish' => (int) $slot );
+			}
+			return $out;
+		}
+		$gap = (int) ( 0.8 * max( 1, $a['end'] - $a['start'] ) * HOUR_IN_SECONDS / max( 1, $a['per_day'] ) );
+		$ts  = KAW_Schedule::next_write( 'feeds' );
+		$tz  = wp_timezone();
+		for ( $i = 0; $i < $n; $i++ ) {
+			if ( $i ) {
+				$ts += $gap;
+				for ( $k = 0; $k < 48; $k++ ) { // Into the active hours.
+					$dt = ( new DateTime( '@' . $ts ) )->setTimezone( $tz );
+					$h  = (int) $dt->format( 'G' );
+					if ( $h >= $a['start'] && $h < $a['end'] ) {
+						break;
+					}
+					$dt->setTime( $h + 1, 0 );
+					$ts = $dt->getTimestamp();
+				}
+				$ts = (int) ( ceil( $ts / 900 ) * 900 );
+			}
+			$out[] = array( 'write' => $ts, 'publish' => 0 );
+		}
+		return $out;
+	}
+
+	/**
+	 * The coming articles of the News feeds automation: time, story (kept or the top one in line),
+	 * your choices. Top stories are a forecast: what is top at writing time is used.
+	 */
+	public static function timeline( $n = 5 ) {
+		$q       = self::queue_get();
+		$changed = false;
+		$kept    = array();
+		foreach ( $q as $i => $e ) {
+			$before = $e['ids'];
+			$st     = self::kept_story( $e );
+			$q[ $i ] = $e;
+			$changed = $changed || $before !== $e['ids'];
+			if ( $st ) {
+				$kept[ $i ] = $st;
+			}
+		}
+		if ( $changed ) {
+			self::queue_save( $q );
+		}
+		$kept_ids = array();
+		foreach ( $kept as $st ) {
+			$kept_ids = array_merge( $kept_ids, array_map( 'intval', $st['all_ids'] ) );
+		}
+		$top = array_values( array_filter( KAW_Selector::stories( $n + count( $kept ) + 2 ), function ( $st ) use ( $kept_ids ) {
+			return ! array_intersect( array_map( 'intval', $st['all_ids'] ), $kept_ids );
+		} ) );
+		$a     = self::automations()['feeds'];
+		$times = self::coming_times( $n );
+		$rows  = array();
+		for ( $i = 0; $i < $n; $i++ ) {
+			$e      = $q[ $i ] ?? self::entry( array() );
+			$story  = $kept[ $i ] ?? array_shift( $top );
+			$rows[] = array(
+				'row'     => $i,
+				'story'   => $story,
+				'kept'    => isset( $kept[ $i ] ),
+				'picked'  => isset( $kept[ $i ] ) && $e['picked'],
+				'opts'    => $e['opts'],
+				'write'   => $times[ $i ]['write'],
+				'publish' => $times[ $i ]['publish'],
+			);
+		}
+		return array( 'enabled' => (bool) $a['enabled'], 'per_day' => (int) $a['per_day'], 'rows' => $rows );
+	}
+
+	/** Queue the News feeds article: the next entry's kept story with its choices, else the top story. */
+	public static function enqueue_next_feed( $kick = true ) {
+		$q     = self::queue_get();
+		$e     = $q ? $q[0] : self::entry( array() );
+		$story = self::kept_story( $e );
+		if ( ! $story ) {
+			// The top story that is not kept for a later article.
+			$later = array();
+			foreach ( array_slice( $q, 1 ) as $l ) {
+				$later = array_merge( $later, $l['ids'] );
+			}
+			foreach ( KAW_Selector::stories( 10 ) as $st ) {
+				if ( ! array_intersect( array_map( 'intval', $st['all_ids'] ), $later ) ) {
+					$story = $st;
+					break;
+				}
+			}
+		}
+		if ( ! $story ) {
+			return new WP_Error( 'kaw_empty', 'No fresh stories to write about.' );
+		}
+		$job = KAW_Jobs::enqueue( $story['all_ids'], $story['title'], 'auto', $kick, $e['opts'] );
+		if ( ! is_wp_error( $job ) ) {
+			array_shift( $q ); // Used: the next entry moves up.
+			self::queue_save( $q );
+		}
+		return $job;
+	}
+
+	/** Write the next News feeds article now instead of at its time (it takes that posting time). */
+	public static function write_next_now() {
+		if ( ! KAW_AI::ready() ) {
+			return new WP_Error( 'kaw_no_key', 'No text AI provider is set up (Settings → Text AI).' );
+		}
+		$a    = self::automations()['feeds'];
+		$slot = ! empty( $a['plan'] ) ? KAW_Schedule::next_plan_slot( 'feeds' ) : 0;
+		$job  = self::enqueue_next_feed( true );
+		if ( is_wp_error( $job ) ) {
+			return $job;
+		}
+		if ( $slot ) {
+			KAW_Schedule::set_claim( 'feeds', $job, $slot ); // The automation does not write another one for that time.
+		} else {
+			update_option( 'kaw_last_generate_feeds', time(), false );
+		}
+		return $job;
+	}
+
+	/**
+	 * Keep a story (by its item ids) for coming article $row. A single feed title joins its story when
+	 * it has one. A story kept for another article moves here.
+	 */
+	public static function next_choose( $row, array $ids, $picked = false ) {
+		$ids = array_values( array_filter( array_map( 'intval', $ids ) ) );
+		if ( ! $ids ) {
+			return new WP_Error( 'kaw_next', 'No story chosen.' );
+		}
+		if ( $picked && 1 === count( $ids ) ) {
+			foreach ( KAW_Selector::stories( 60 ) as $st ) {
+				if ( in_array( $ids[0], array_map( 'intval', $st['all_ids'] ), true ) ) {
+					$ids = array_map( 'intval', $st['all_ids'] ); // The same news from other outlets gives the AI more facts.
+					break;
+				}
+			}
+		}
+		$st = KAW_Selector::story_from_ids( $ids );
+		if ( ! $st ) {
+			return new WP_Error( 'kaw_next', 'That story is no longer in the feeds.' );
+		}
+		foreach ( $st['items'] as $it ) {
+			if ( 'queued' === $it->status ) {
+				return new WP_Error( 'kaw_next', 'That story is already being written.' );
+			}
+		}
+		$all = array_map( 'intval', $st['all_ids'] );
+		$q   = self::queue_get();
+		foreach ( $q as $i => $e ) {
+			if ( (int) $row !== $i && array_intersect( $e['ids'], $all ) ) {
+				$q[ $i ] = self::entry( array( 'opts' => $e['opts'] ) ); // Moved from there.
+			}
+		}
+		self::queue_save( $q );
+		self::row_set( $row, array( 'ids' => $all, 'title' => $st['title'], 'picked' => (bool) $picked ) );
+		return $st;
+	}
+
+	/** Never write this story; a coming article that kept it goes back to the top story. */
+	public static function next_skip( array $ids ) {
+		$ids = array_values( array_filter( array_map( 'intval', $ids ) ) );
+		KAW_Selector::mark( $ids, 'skipped', 0, 'skipped in Up next' );
+		$q = self::queue_get();
+		foreach ( $q as $i => $e ) {
+			if ( array_intersect( $e['ids'], $ids ) ) {
+				$q[ $i ] = self::entry( array( 'opts' => $e['opts'] ) );
+			}
+		}
+		self::queue_save( $q );
 	}
 
 	/** True when this automation may queue an article now. @return true|WP_Error */

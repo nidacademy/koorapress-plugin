@@ -4,7 +4,7 @@ Tags: football, soccer, rss, ai, autoblog
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.1.21
+Stable tag: 1.1.29
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -62,7 +62,7 @@ KooraPress Plugin is developed by Nid Academy: https://www.nidacademy.org
 This plugin connects to these services:
 
 * **OpenRouter** (https://openrouter.ai): article text and the model list. The source text of the selected news reports, your prompt settings and your API key are sent when an article is written. OpenRouter terms: https://openrouter.ai/terms, privacy: https://openrouter.ai/privacy
-* **Anthropic** (https://www.anthropic.com), **Google Gemini** (https://ai.google.dev), **OpenAI** (https://openai.com), **DeepSeek** (https://www.deepseek.com) and **Cloudflare Workers AI** (https://developers.cloudflare.com/workers-ai/): only when you switch one on under Text AI. The same data as for OpenRouter (the news reports, your prompt settings and that provider's key) is sent to that provider when it writes an article, tests its key or lists its models. Terms: https://www.anthropic.com/legal/commercial-terms, https://ai.google.dev/gemini-api/terms, https://openai.com/policies/terms-of-use, https://platform.deepseek.com/downloads/DeepSeek%20Open%20Platform%20Terms%20of%20Service.html, https://www.cloudflare.com/terms/
+* **Anthropic** (https://www.anthropic.com), **Google Gemini** (https://ai.google.dev), **OpenAI** (https://openai.com), **DeepSeek** (https://www.deepseek.com), **Cloudflare Workers AI** (https://developers.cloudflare.com/workers-ai/) and **Groq** (https://groq.com): only when you switch one on under Text AI. The same data as for OpenRouter (the news reports, your prompt settings and that provider's key) is sent to that provider when it writes an article, tests its key or lists its models. Terms: https://www.anthropic.com/legal/commercial-terms, https://ai.google.dev/gemini-api/terms, https://openai.com/policies/terms-of-use, https://platform.deepseek.com/downloads/DeepSeek%20Open%20Platform%20Terms%20of%20Service.html, https://www.cloudflare.com/terms/, https://groq.com/terms-of-use/
 * **The RSS feeds you add** (default: BBC Sport, The Guardian, ESPN, Sky Sports, 90min): feeds and the linked article pages are downloaded to read the story.
 * **Image providers you turn on** (Pollinations.ai, Pexels, Cloudflare Workers AI, Google Gemini, fal.ai, Replicate, Runware, kie.ai, ModelScope): the image prompt or search words and your key for that provider are sent when an image is made. Only Pollinations.ai is on by default.
 * **Bing News** (https://www.bing.com/news): the keyword is searched when you use Generate with "Latest news".
@@ -73,6 +73,30 @@ This plugin connects to these services:
 The writing method in the default prompts is adapted from claude-blog by Daniel Agrici (MIT, https://github.com/AgriciDaniel/claude-blog) and the FLOW prompt library (CC BY 4.0, https://github.com/AgriciDaniel/flow), rewritten for football news.
 
 == Changelog ==
+
+= 1.1.29 =
+* Up next shown under "Automation activated".
+
+= 1.1.28 =
+* Automation: only "Automation activated" shows while it is on.
+
+= 1.1.27 =
+* Automation: "Automation activated" header while it is on.
+
+= 1.1.26 =
+* Up next: layout fixes.
+
+= 1.1.25 =
+* Up next: a timeline of the coming articles, each with Keep, Swap, Edit and Skip.
+
+= 1.1.24 =
+* Up next: see and change the News feeds automation's next article before it is written.
+
+= 1.1.23 =
+* Fix: newly connected providers show their models without reloading the page.
+
+= 1.1.22 =
+* New text provider: Groq.
 
 = 1.1.21 =
 * Pollinations: uses gen.pollinations.ai with your API key, so images have no logo.

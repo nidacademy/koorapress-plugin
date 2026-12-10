@@ -25,7 +25,7 @@ class KAW_Settings {
 			'api_key'          => '',
 			'model'            => 'anthropic/claude-sonnet-5.5', // Default text model for the whole plugin.
 			'text_providers'   => array( 'openrouter' => array( 'enabled' => 1 ) ), // Text AI providers: enabled, key, account, model, effort, price_in, price_out.
-			'text_order'       => array( 'openrouter', 'anthropic', 'gemini', 'openai', 'deepseek', 'cloudflare' ), // Tried from first to last.
+			'text_order'       => array( 'openrouter', 'anthropic', 'gemini', 'openai', 'deepseek', 'cloudflare', 'groq' ), // Tried from first to last.
 			'text_default'     => '',            // Default writing model (1.1.14), from any connected provider: "provider::model" or an OpenRouter id. '' = the first connected provider's model.
 			'switch_list'      => '',            // Model switcher (1.1.9): backup models in order, one per line ("provider::model"; OpenRouter ids as they are).
 			'switch_img'       => 'off',         // Model switcher for images: off | free | paid | free_paid.

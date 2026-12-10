@@ -43,7 +43,7 @@ class KAW_Jobs {
 	 *
 	 * @return int|WP_Error Job id.
 	 */
-	public static function enqueue( array $item_ids, $title, $source = 'manual', $kick = true ) {
+	public static function enqueue( array $item_ids, $title, $source = 'manual', $kick = true, array $opts = array() ) {
 		global $wpdb;
 		$item_ids = array_values( array_filter( array_map( 'intval', $item_ids ) ) );
 		if ( ! $item_ids ) {
@@ -56,6 +56,7 @@ class KAW_Jobs {
 			'title'      => mb_substr( (string) $title, 0, 500 ),
 			'item_ids'   => implode( ',', $item_ids ),
 			'step'       => 'Waiting to start',
+			'payload'    => $opts ? wp_json_encode( $opts, JSON_UNESCAPED_UNICODE ) : null, // 1.1.24: choices for this one article.
 		) );
 		$id = (int) $wpdb->insert_id;
 		// Take the items out of the story queue so the same story isn't queued twice.
@@ -175,7 +176,8 @@ class KAW_Jobs {
 					self::$current = 0;
 					return;
 				}
-				$r = KAW_Writer::write_story( $story );
+				$opts = json_decode( (string) $job->payload, true );
+				$r    = KAW_Writer::write_story( $story, is_array( $opts ) ? $opts : array() );
 			}
 		} catch ( KAW_Continue $c ) {
 			// Saved its progress; the next request picks it up (it stays first in the queue).

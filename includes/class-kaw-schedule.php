@@ -263,6 +263,11 @@ class KAW_Schedule {
 		return $min; // Every slot for three months is taken: publish soon instead.
 	}
 
+	/** Taken posting times plus claimed ones, as "Y-m-d H:i" => true (for Up next's forecast). */
+	public static function taken_keys() {
+		return self::taken_and_claimed( 'feeds' );
+	}
+
 	/** Local "Y-m-d H:i" of every scheduled KooraPress Plugin post. */
 	private static function taken() {
 		return wp_list_pluck( self::taken_rows(), 'slot' );

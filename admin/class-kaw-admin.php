@@ -730,6 +730,41 @@ class KAW_Admin {
 				$msg = 'Story skipped.';
 				break;
 
+			// Up next (1.1.24): change the News feeds automation's coming articles before they are written.
+			case 'next_use':
+				$r    = KAW_Writer::next_choose( (int) ( $_POST['row'] ?? 0 ), explode( ',', sanitize_text_field( $_POST['ids'] ?? '' ) ) );
+				$msg  = is_wp_error( $r ) ? $r->get_error_message() : 'Kept: "' . $r['title'] . '".';
+				$type = is_wp_error( $r ) ? 'error' : 'success';
+				break;
+
+			case 'next_pick':
+				$r    = KAW_Writer::next_choose( (int) ( $_POST['row'] ?? 0 ), array( (int) ( $_POST['item'] ?? 0 ) ), true );
+				$msg  = is_wp_error( $r ) ? $r->get_error_message() : 'Swapped in: "' . $r['title'] . '".';
+				$type = is_wp_error( $r ) ? 'error' : 'success';
+				break;
+
+			case 'next_unpin':
+				KAW_Writer::row_set( (int) ( $_POST['row'] ?? 0 ), array( 'ids' => array(), 'title' => '', 'picked' => false ) );
+				$msg = 'This article goes back to the top story at writing time.';
+				break;
+
+			case 'next_skip':
+				KAW_Writer::next_skip( explode( ',', sanitize_text_field( $_POST['ids'] ?? '' ) ) );
+				$msg = 'Skipped: this story will not be written.';
+				break;
+
+			case 'next_opts':
+				$opts = ! empty( $_POST['reset'] ) ? array() : KAW_Writer::next_clean_opts( (array) ( $_POST['next'] ?? array() ) );
+				KAW_Writer::row_set( (int) ( $_POST['row'] ?? 0 ), array( 'opts' => $opts ) );
+				$msg = $opts ? 'Saved for this article only.' : 'This article uses the automation settings.';
+				break;
+
+			case 'next_now':
+				$r    = KAW_Writer::write_next_now();
+				$msg  = is_wp_error( $r ) ? $r->get_error_message() : 'The next article is being written now. Follow it under Generation.';
+				$type = is_wp_error( $r ) ? 'error' : 'success';
+				break;
+
 			case 'write_story':
 				if ( ! KAW_AI::ready() ) {
 					$msg  = 'No text AI provider is set up (Settings → Text AI).';
@@ -796,6 +831,10 @@ class KAW_Admin {
 		echo '</div>';
 
 		echo '<div class="kaw-grid"><div>';
+
+		if ( KAW_Writer::automations()['feeds']['enabled'] ) {
+			self::up_next_panel( true );
+		}
 
 		// Story queue.
 		$stories = KAW_Selector::stories( 12 );
@@ -1180,6 +1219,153 @@ class KAW_Admin {
 		}
 	}
 
+	/**
+	 * Up next (1.1.24): a timeline of the News feeds automation's coming articles, one row per posting
+	 * time, each with Keep, Swap, Edit and Skip; Write now on the first. Swap and Edit open a side drawer.
+	 */
+	private static function up_next_panel( $compact = false ) {
+		$t    = KAW_Writer::timeline( $compact ? 3 : 5 );
+		$auto = admin_url( 'admin.php?page=' . self::SLUG . '-automation' );
+		$sub  = $t['enabled'] ? 'News feeds · ' . $t['per_day'] . ' a day. Top stories are a forecast: the top story at writing time is used unless you keep one.' : 'The News feeds automation is off: nothing is written until you switch it on below.';
+		$right = $compact ? '<a class="kaw-btn is-sm is-ghost" href="' . esc_url( $auto ) . '">' . self::icon( 'edit' ) . '<span>Change</span></a>' : '';
+		self::panel_open( 'Up next', 'clock', $sub, $right );
+		echo '<ol class="kaw-tl' . ( $compact ? ' is-compact' : '' ) . ( $t['enabled'] ? '' : ' is-off' ) . '">';
+		foreach ( $t['rows'] as $r ) {
+			$st  = $r['story'];
+			$i   = (int) $r['row'];
+			$ids = $st ? implode( ',', $st['all_ids'] ) : '';
+			echo '<li class="kaw-tl-row' . ( 0 === $i ? ' is-next' : '' ) . ( $r['kept'] ? ' is-kept' : '' ) . '">';
+			echo '<div class="kaw-tl-time"><strong>' . esc_html( wp_date( 'H:i', $r['write'] ) ) . '</strong><span>' . esc_html( self::day_word( $r['write'] ) ) . '</span>'
+				. ( $r['publish'] ? '<em>' . self::icon( 'calendar-alt' ) . 'publishes ' . esc_html( wp_date( 'H:i', $r['publish'] ) ) . '</em>' : '' ) . '</div>';
+			echo '<div class="kaw-tl-dot" aria-hidden="true"></div>';
+			echo '<div class="kaw-tl-body">';
+			if ( ! $st ) {
+				echo '<div class="kaw-tl-title is-empty">No story yet</div><div class="kaw-tl-meta">The top story at writing time is used. You can swap one in.</div>';
+			} else {
+				echo '<div class="kaw-tl-title">' . esc_html( $st['title'] ) . '</div>';
+				echo '<div class="kaw-tl-meta">' . esc_html( implode( ' · ', array_slice( $st['sources'], 0, 3 ) ) ) . ' · ' . count( $st['all_ids'] ) . ' reports · ' . esc_html( self::age( $st['age_h'] ) ) . '</div>';
+			}
+			echo '<div class="kaw-tl-chips">';
+			echo '<span class="kaw-chip ' . ( $r['kept'] ? 'is-kept' : 'is-top' ) . '">' . self::icon( $r['kept'] ? 'lock' : 'chart-line' ) . ( $r['kept'] ? ( $r['picked'] ? 'Swapped in' : 'Kept' ) : 'Top story' ) . '</span>';
+			foreach ( self::next_opts_bits( $r['opts'] ) as $bit ) {
+				echo '<span class="kaw-chip is-opt">' . esc_html( $bit ) . '</span>';
+			}
+			echo '</div>';
+			if ( ! $compact ) {
+				echo '<div class="kaw-tl-acts">';
+				if ( $st ) {
+					if ( $r['kept'] ) {
+						self::action_button( 'next_unpin', 'Unkeep', array( 'row' => $i ), 'kaw-btn is-sm is-ghost', 'unlock' );
+					} else {
+						self::action_button( 'next_use', 'Keep', array( 'row' => $i, 'ids' => $ids ), 'kaw-btn is-sm is-ghost', 'lock' );
+					}
+				}
+				echo '<button type="button" class="kaw-btn is-sm is-ghost" data-kaw-drawer-open="kaw-swap-' . $i . '">' . self::icon( 'randomize' ) . '<span>Swap</span></button>';
+				echo '<button type="button" class="kaw-btn is-sm is-ghost" data-kaw-drawer-open="kaw-edit-' . $i . '">' . self::icon( 'admin-settings' ) . '<span>Edit</span></button>';
+				if ( $st ) {
+					self::action_button( 'next_skip', 'Skip', array( 'ids' => $ids ), 'kaw-btn is-sm is-ghost is-danger', 'dismiss' );
+				}
+				echo '</div>';
+			}
+			echo '</div>';
+			if ( 0 === $i && $st && $t['enabled'] ) {
+				echo '<div class="kaw-tl-now">';
+				self::action_button( 'next_now', 'Write now', array(), 'kaw-btn is-sm is-primary', 'controls-play' );
+				echo '</div>';
+			}
+			echo '</li>';
+		}
+		echo '</ol></section>';
+
+		if ( ! $compact ) {
+			foreach ( $t['rows'] as $r ) {
+				self::next_drawers( $r );
+			}
+		}
+	}
+
+	/** Swap and Edit drawers of one coming article. */
+	private static function next_drawers( array $r ) {
+		$i    = (int) $r['row'];
+		$o    = $r['opts'];
+		$time = wp_date( 'H:i', $r['write'] ) . ' ' . self::day_word( $r['write'] );
+		$form = '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="kaw-drawer-form"><input type="hidden" name="action" value="kaw_action"><input type="hidden" name="row" value="' . $i . '">';
+
+		// Swap: any feed title of the last 7 days.
+		echo '<aside class="kaw-drawer" id="kaw-swap-' . $i . '" hidden aria-label="Swap the story"><div class="kaw-drawer-head"><div><h2>Swap the story</h2><p>Article written ' . esc_html( $time ) . '</p></div><button type="button" class="kaw-btn is-sm is-ghost" data-kaw-drawer-close aria-label="Close">' . self::icon( 'no-alt' ) . '</button></div>';
+		echo $form . '<input type="hidden" name="do" value="next_pick">';
+		wp_nonce_field( 'kaw_next_pick' );
+		echo '<div class="kaw-feedpick" data-kaw-feedpick>'
+			. '<input type="hidden" name="item" value="" data-kaw-feedpick-value>'
+			. '<p class="kaw-feedpick-chosen" data-kaw-feedpick-chosen hidden></p>'
+			. '<button type="button" class="kaw-btn" data-kaw-feedpick-load>' . self::icon( 'rss' ) . '<span>Get titles from feeds</span></button>'
+			. '<div class="kaw-feedpick-panel" data-kaw-feedpick-panel hidden><input type="search" class="kaw-feedpick-search" placeholder="Search titles" data-kaw-feedpick-search><ul class="kaw-feedpick-list" data-kaw-feedpick-list></ul></div>'
+			. '</div>';
+		echo '<p class="kaw-help">Reports about the same news from other outlets are added to it.</p>';
+		echo '<div class="kaw-drawer-foot"><button type="button" class="kaw-btn is-ghost" data-kaw-drawer-close>Cancel</button><button type="submit" class="kaw-btn is-primary">' . self::icon( 'yes' ) . '<span>Use this story</span></button></div></form></aside>';
+
+		// Edit: this one article.
+		$types = array( '' => 'As in the automation' );
+		foreach ( KAW_Generate::types() as $tk => $ty ) {
+			$types[ $tk ] = $ty[0];
+		}
+		echo '<aside class="kaw-drawer" id="kaw-edit-' . $i . '" hidden aria-label="Edit this article"><div class="kaw-drawer-head"><div><h2>Edit this article</h2><p>Only the article written ' . esc_html( $time ) . '. Empty = the automation settings.</p></div><button type="button" class="kaw-btn is-sm is-ghost" data-kaw-drawer-close aria-label="Close">' . self::icon( 'no-alt' ) . '</button></div>';
+		echo $form . '<input type="hidden" name="do" value="next_opts">';
+		wp_nonce_field( 'kaw_next_opts' );
+		self::field( 'Article type', self::select_html( 'next[type]', $types, $o['type'] ?? '', 'kaw-next-type-' . $i ), '', 'kaw-next-type-' . $i );
+		self::field( 'Text model', self::run_model_field( 'next[model]', $o['model'] ?? '', 'kaw-next-model-' . $i ), '', 'kaw-next-model-' . $i );
+		self::field( 'Featured image', self::select_html( 'next[featured]', array( '' => 'As in the automation' ) + self::featured_modes(), $o['featured'] ?? '', 'kaw-next-featured-' . $i ), '', 'kaw-next-featured-' . $i );
+		self::field( 'Images inside', '<div class="kaw-inline-fields"><input type="number" id="kaw-next-images-' . $i . '" name="next[images]" min="0" max="6" placeholder="—" value="' . esc_attr( isset( $o['images'] ) ? (int) $o['images'] : '' ) . '"> images</div>', '', 'kaw-next-images-' . $i );
+		self::field( 'Category', wp_dropdown_categories( array(
+			'name'              => 'next[category]',
+			'id'                => 'kaw-next-category-' . $i,
+			'selected'          => (int) ( $o['category'] ?? 0 ),
+			'hide_empty'        => false,
+			'echo'              => false,
+			'show_option_none'  => 'As in the automation',
+			'option_none_value' => 0,
+		) ), '', 'kaw-next-category-' . $i );
+		echo '<div class="kaw-drawer-foot">' . ( $o ? '<button type="submit" name="reset" value="1" class="kaw-btn is-ghost">' . self::icon( 'undo' ) . '<span>Reset</span></button>' : '<button type="button" class="kaw-btn is-ghost" data-kaw-drawer-close>Cancel</button>' )
+			. '<button type="submit" class="kaw-btn is-primary">' . self::icon( 'saved' ) . '<span>Save</span></button></div></form></aside>';
+	}
+
+	/** "today", "tomorrow" or the weekday (site time). */
+	private static function day_word( $ts ) {
+		$day = wp_date( 'Y-m-d', $ts );
+		if ( wp_date( 'Y-m-d' ) === $day ) {
+			return 'today';
+		}
+		if ( wp_date( 'Y-m-d', time() + DAY_IN_SECONDS ) === $day ) {
+			return 'tomorrow';
+		}
+		return wp_date( 'D j M', $ts );
+	}
+
+	/** Short labels of one article's own choices, for its chips. */
+	private static function next_opts_bits( array $o ) {
+		$bits  = array();
+		$types = KAW_Generate::types();
+		if ( ! empty( $o['type'] ) ) {
+			$bits[] = $types[ $o['type'] ][0] ?? $o['type'];
+		}
+		if ( ! empty( $o['model'] ) ) {
+			$bits[] = KAW_Providers::nice( $o['model'] );
+		}
+		if ( ! empty( $o['featured'] ) ) {
+			$bits[] = self::featured_modes()[ $o['featured'] ] ?? $o['featured'];
+		}
+		if ( isset( $o['images'] ) ) {
+			$bits[] = (int) $o['images'] . ' images inside';
+		}
+		if ( ! empty( $o['category'] ) ) {
+			$c = get_category( (int) $o['category'] );
+			if ( $c ) {
+				$bits[] = $c->name;
+			}
+		}
+		return $bits;
+	}
+
 	private static function featured_modes() {
 		return array(
 			'branded'    => 'Branded headline (free)',
@@ -1194,9 +1380,15 @@ class KAW_Admin {
 	/* ---------- Step-by-step wizard pieces ---------- */
 
 	/** Open one step of a wizard (the script shows one step at a time, with Back / Next). */
-	private static function step_open( $title, $desc, $icon, $summary = '' ) {
-		echo '<section class="kaw-panel kaw-step" data-title="' . esc_attr( $title ) . '"' . ( $summary ? ' data-summary="' . esc_attr( $summary ) . '"' : '' ) . '>';
-		echo '<div class="kaw-step-head">' . self::icon( $icon ) . '<div><h2>' . esc_html( $title ) . '</h2>' . ( $desc ? '<p>' . esc_html( $desc ) . '</p>' : '' ) . '</div></div>';
+	private static function step_open( $title, $desc, $icon, $summary = '', $active = false ) {
+		echo '<section class="kaw-panel kaw-step' . ( $active ? ' is-activated' : '' ) . '" data-title="' . esc_attr( $title ) . '"' . ( $summary ? ' data-summary="' . esc_attr( $summary ) . '"' : '' ) . '>';
+		if ( $active ) {
+			// 1.1.27: the automation is on, so its first step only says so (the tab keeps its name).
+			echo '<div class="kaw-step-head is-active">' . self::icon( 'yes-alt' ) . '<div><h2>Automation activated</h2></div>'
+				. '<button type="button" class="kaw-btn is-sm is-ghost kaw-unlock" data-kaw-unlock>' . self::icon( 'admin-generic' ) . '<span>Change settings</span></button></div>';
+		} else {
+			echo '<div class="kaw-step-head">' . self::icon( $icon ) . '<div><h2>' . esc_html( $title ) . '</h2>' . ( $desc ? '<p>' . esc_html( $desc ) . '</p>' : '' ) . '</div></div>';
+		}
 		echo '<div class="kaw-panel-body is-flush">';
 	}
 
@@ -1347,6 +1539,9 @@ class KAW_Admin {
 		echo '</nav>';
 
 		self::automation_wizard( $view );
+		if ( 'feeds' === $view ) {
+			self::up_next_panel(); // 1.1.29: under "Automation activated".
+		}
 		self::close_page();
 	}
 
@@ -1377,13 +1572,14 @@ class KAW_Admin {
 		$kw   = 'keywords' === $view;
 		$form = 'kaw-auto-' . $view;
 
-		echo '<div class="kaw-wizard" data-kaw-wizard="auto-' . esc_attr( $view ) . '">';
+		// 1.1.28: while the automation is on, only "Automation activated" shows (Change settings opens the steps).
+		echo '<div class="kaw-wizard' . ( ! empty( $s[ $k['enabled'] ] ) ? ' is-locked' : '' ) . '" data-kaw-wizard="auto-' . esc_attr( $view ) . '">';
 		echo '<ol class="kaw-wsteps" data-kaw-wnav></ol>';
 
 		// 1. Where the articles come from (the keyword list has its own forms, so it sits outside the settings form).
 		if ( $kw ) {
 			$kc = KAW_Keywords::counts();
-			self::step_open( 'Keywords', 'Add the keywords to write about. Each keyword becomes one article.', 'editor-ol', sprintf( '%d in the list · %d waiting · %d written', $kc['all'], $kc['pending'], $kc['done'] ) );
+			self::step_open( 'Keywords', 'Add the keywords to write about. Each keyword becomes one article.', 'editor-ol', sprintf( '%d in the list · %d waiting · %d written', $kc['all'], $kc['pending'], $kc['done'] ), ! empty( $s[ $k['enabled'] ] ) );
 			self::keywords_section();
 			self::step_close();
 		}
@@ -1419,7 +1615,7 @@ class KAW_Admin {
 			$on    = count( array_filter( $feeds, function ( $f ) {
 				return ! empty( $f['enabled'] );
 			} ) );
-			self::step_open( 'Feeds', 'Where the stories come from. The top story of your feeds is written each time.', 'rss' );
+			self::step_open( 'Feeds', 'Where the stories come from. The top story of your feeds is written each time.', 'rss', '', ! empty( $s[ $k['enabled'] ] ) );
 			self::field( 'Your feeds', '<p class="kaw-help" style="margin:8px 0 0"><span class="kaw-badge ' . ( $on ? 'is-green' : 'is-amber' ) . '">' . (int) $on . ' of ' . count( $feeds ) . ' feeds on</span> <a href="' . esc_url( admin_url( 'admin.php?page=' . self::SLUG . '-feeds' ) ) . '">Manage RSS feeds →</a></p>' );
 			self::field( 'Check feeds every', '<div class="kaw-inline-fields">' . self::setting_num( 'fetch_interval', 10, 1440, 5 ) . ' minutes</div>', '', 'kaw-fetch_interval' );
 			self::field( 'Ignore reports older than', '<div class="kaw-inline-fields">' . self::setting_num( 'max_item_age', 2, 168 ) . ' hours</div>', '', 'kaw-max_item_age' );

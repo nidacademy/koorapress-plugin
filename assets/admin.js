@@ -44,6 +44,10 @@
 	var modelsLoading = null;
 	/* Models of the connected Text AI providers (1.1.7), for the model switcher lists. */
 	var directModels = null;
+	// A key connected or removed on this page changes the list: load it again next time (1.1.23).
+	document.addEventListener( 'kaw-providers', function () {
+		directModels = null;
+	} );
 	function fetchDirectModels() {
 		if ( directModels ) {
 			return Promise.resolve( directModels );
@@ -115,6 +119,13 @@
 	notesToggle();
 	genFrom();
 	document.querySelectorAll( '[data-kaw-feedpick]' ).forEach( feedPick );
+	drawers();
+	document.addEventListener( 'click', function ( e ) {
+		var b = e.target.closest( '[data-kaw-unlock]' );
+		if ( b && b.closest( '.kaw-wizard' ) ) {
+			b.closest( '.kaw-wizard' ).classList.remove( 'is-locked' ); // 1.1.28: show the automation steps again.
+		}
+	} );
 	scheduler();
 	wizards();
 	myLinks();
@@ -1571,6 +1582,58 @@
 			r.addEventListener( 'change', show );
 		} );
 		show();
+	}
+
+	/* Side drawers (Up next → Swap / Edit, 1.1.24): open from a button, close with ×, Cancel, the shade or Esc. */
+	function drawers() {
+		var shade = null;
+		var open  = null;
+		function close() {
+			if ( ! open ) {
+				return;
+			}
+			var d = open;
+			d.classList.remove( 'is-open' );
+			open = null;
+			setTimeout( function () {
+				d.hidden = true;
+			}, 220 );
+			if ( shade ) {
+				shade.remove();
+				shade = null;
+			}
+		}
+		document.addEventListener( 'click', function ( e ) {
+			var b = e.target.closest( '[data-kaw-drawer-open]' );
+			if ( b ) {
+				var d = document.getElementById( b.getAttribute( 'data-kaw-drawer-open' ) );
+				if ( ! d ) {
+					return;
+				}
+				close();
+				shade = el( 'div', 'kaw-drawer-shade' );
+				shade.addEventListener( 'click', close );
+				document.body.appendChild( shade );
+				d.hidden = false;
+				open = d;
+				requestAnimationFrame( function () {
+					d.classList.add( 'is-open' );
+				} );
+				var f = d.querySelector( 'select, input:not([type=hidden]), button[data-kaw-feedpick-load]' );
+				if ( f ) {
+					f.focus();
+				}
+				return;
+			}
+			if ( e.target.closest( '[data-kaw-drawer-close]' ) ) {
+				close();
+			}
+		} );
+		document.addEventListener( 'keydown', function ( e ) {
+			if ( 'Escape' === e.key ) {
+				close();
+			}
+		} );
 	}
 
 	/* Generate → Feed: load the feed titles and pick one. */

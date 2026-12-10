@@ -88,6 +88,16 @@ class KAW_Providers {
 				'free'   => true,
 				'shared' => 'cloudflare',
 			),
+			'groq'       => array(
+				'label'  => 'Groq',
+				'tag'    => 'Free tier',
+				'fields' => array( 'key' => 'API key' ),
+				'model'  => 'openai/gpt-oss-120b',
+				'models' => array( 'openai/gpt-oss-120b', 'llama-3.3-70b-versatile', 'qwen/qwen3.8-27b', 'openai/gpt-oss-20b' ),
+				'site'   => 'https://console.groq.com/keys',
+				'note'   => 'Very fast open models with a free tier (about 30 requests a minute and 1,000 a day per model, but only 8,000 tokens a minute, so long articles can hit the limit). Counted as $0: type a price in the row if you pay.',
+				'free'   => true,
+			),
 		);
 	}
 
@@ -265,8 +275,8 @@ class KAW_Providers {
 		if ( '' !== $cfg['price_in'] || '' !== $cfg['price_out'] ) {
 			return array( (float) $cfg['price_in'], (float) $cfg['price_out'] );
 		}
-		if ( 'cloudflare' === $pid ) {
-			return array( 0, 0 ); // Free daily allowance; type a price in the row when you pay.
+		if ( 'cloudflare' === $pid || 'groq' === $pid ) {
+			return array( 0, 0 ); // Free allowance; type a price in the row when you pay.
 		}
 		$model = preg_replace( '/-\d{8}$/', '', (string) $model ); // Dated snapshots cost the same.
 		if ( 'anthropic' === $pid && isset( self::anthropic_prices()[ $model ] ) ) {
@@ -330,6 +340,8 @@ class KAW_Providers {
 				return 'https://api.openai.com/v1';
 			case 'deepseek':
 				return 'https://api.deepseek.com';
+			case 'groq':
+				return 'https://api.groq.com/openai/v1';
 			case 'cloudflare':
 				return 'https://api.cloudflare.com/client/v4/accounts/' . rawurlencode( $cfg['account'] ) . '/ai/v1';
 		}
@@ -337,7 +349,7 @@ class KAW_Providers {
 	}
 
 	/**
-	 * Gemini, OpenAI, DeepSeek and Cloudflare all accept OpenAI's chat format. Models differ in
+	 * Gemini, OpenAI, DeepSeek, Cloudflare and Groq all accept OpenAI's chat format. Models differ in
 	 * what they allow (temperature, JSON mode, the size of max_tokens), so a request refused
 	 * for one of those is sent again without it (at most three times).
 	 */
@@ -358,7 +370,7 @@ class KAW_Providers {
 		} else {
 			$body['max_tokens'] = $max;
 		}
-		if ( ! empty( $opts['reasoning'] ) && in_array( $pid, array( 'openai', 'gemini' ), true ) ) {
+		if ( ! empty( $opts['reasoning'] ) && in_array( $pid, array( 'openai', 'gemini', 'groq' ), true ) ) {
 			$body['reasoning_effort'] = (string) $opts['reasoning'];
 		}
 		$url = self::base( $pid, $cfg ) . '/chat/completions';
@@ -416,6 +428,17 @@ class KAW_Providers {
 		if ( isset( $body['response_format'] ) && ( false !== strpos( $m, 'response_format' ) || false !== strpos( $m, 'json' ) ) ) {
 			unset( $body['response_format'] );
 			return $body;
+		}
+		// Groq's free tier: "Request too large … tokens per minute (TPM): Limit 8000, Requested 40120".
+		// Ask for fewer output tokens so the request fits the per-minute budget.
+		if ( preg_match( '/limit\s*(\d+)\s*,\s*requested\s*(\d+)/', $m, $x ) ) {
+			$over = (int) $x[2] - (int) $x[1];
+			foreach ( array( 'max_tokens', 'max_completion_tokens' ) as $k ) {
+				if ( isset( $body[ $k ] ) && $over > 0 && $body[ $k ] - $over >= 1024 ) {
+					$body[ $k ] = (int) $body[ $k ] - $over - 64;
+					return $body;
+				}
+			}
 		}
 		foreach ( array( 'max_tokens', 'max_completion_tokens' ) as $k ) {
 			if ( ! isset( $body[ $k ] ) || false === strpos( $m, 'max' ) ) {
@@ -610,7 +633,7 @@ class KAW_Providers {
 			}
 			$id = preg_replace( '#^models/#', '', $id );
 			// OpenAI's list also has image, audio, embedding and moderation models.
-			if ( '' === $id || preg_match( '/embed|whisper|tts|dall-e|moderation|audio|realtime|transcribe|image|aqa|imagen|veo/i', $id ) ) {
+			if ( '' === $id || preg_match( '/embed|whisper|tts|dall-e|moderation|audio|realtime|transcribe|image|aqa|imagen|veo|orpheus|guard/i', $id ) ) {
 				continue;
 			}
 			$ids[] = $id;

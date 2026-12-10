@@ -1,5 +1,44 @@
 # Changelog
 
+## 1.1.29
+
+- Automation → News feeds: Up next moved under "Automation activated".
+
+## 1.1.28
+
+- Automation: while an automation is on, its step tabs, its first step's fields and the Back / Save / Next bar are hidden; only "Automation activated" shows. A "Change settings" button on it shows the steps again.
+
+## 1.1.27
+
+- Automation: while an automation is on, the header of its first step (Feeds or Keywords) only says "Automation activated". The step tab keeps its name.
+
+## 1.1.26
+
+- Up next: tidier Dashboard version (time, dot and story no longer overlap) and drawer fields.
+
+## 1.1.25
+
+- **Up next is a timeline**: one row per coming posting time (write time, publish time), each with its story and its own **Keep**, **Swap**, **Edit** and **Skip**; **Write now** on the next one. Swap (any feed title) and Edit (type, model, images, category for that article only) open in a side drawer. Chips show what is kept and what was changed.
+- Choices are kept per article, in order: when an article is written, the next one's choices move up. A story kept for a later article is not taken by an earlier one; keeping a story again moves it.
+
+## 1.1.24
+
+- **Up next** (Automation → News feeds, and on the Dashboard while the automation is on): the article the automation writes next, when it is written and when it is published, and the stories after it. Before it is written you can:
+  - **Keep this story** (otherwise the top story at writing time is used) or **Skip** it;
+  - **Pick another story** from the feed titles of the last 7 days (reports about the same news are added to it);
+  - **Change this article**: article type, text model, featured image, images inside and category for this one article only;
+  - **Write now**: it takes the next posting time, so the automation does not write another one for it.
+- The choices are used once and then cleared. A kept story that was written or queued meanwhile is dropped (logged) and the top story is used.
+
+## 1.1.23
+
+- Fix: a provider connected in Settings → Text AI (for example Groq) showed "No models found" in the Default model and Model switcher pickers until the page was reloaded. The pickers kept the model list loaded before the key was added; connecting or removing a key now makes them load it again.
+
+## 1.1.22
+
+- **Groq** is a new text provider (Settings → Text AI): an API key from console.groq.com/keys, models from its list (default openai/gpt-oss-120b; also llama-3.3-70b-versatile, qwen/qwen3.8-27b, openai/gpt-oss-20b). It uses Groq's OpenAI-compatible endpoint `api.groq.com/openai/v1` with JSON mode and reasoning effort. Counted as $0 (free tier) unless a price is typed in its row.
+- When the free tier's tokens-per-minute limit refuses a request ("Limit 8000, Requested …"), the request is sent again asking for fewer output tokens.
+
 ## 1.1.21
 
 - **Pollinations without the logo**: with an API key (sk_…, from enter.pollinations.ai) images now come from the current API, `gen.pollinations.ai/image/…`, with the key as a Bearer header. The old address (`image.pollinations.ai/prompt/…`) did not know these keys, so every image was anonymous and carried the pollinations.ai logo. Without a key the old free address is still used. Models: flux (default), zimage, klein, flux.1.1-pro; the old turbo and kontext names fall back to flux. The help text no longer points to the closed auth.pollinations.ai.
