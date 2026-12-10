@@ -24,9 +24,6 @@ class KAW_Settings {
 			/* ---- Settings: APIs, default models, writing defaults ---- */
 			'api_key'          => '',
 			'model'            => 'anthropic/claude-sonnet-5.5', // Default text model for the whole plugin.
-			'temperature'      => 0.6,
-			'max_tokens'       => 24000,         // Thinking counts against this limit, and Arabic needs more tokens per word: at 10000 Sonnet's reply was cut off.
-			'monthly_budget'   => 20,            // USD, 0 = no limit.
 			'text_providers'   => array( 'openrouter' => array( 'enabled' => 1 ) ), // Text AI providers: enabled, key, account, model, effort, price_in, price_out.
 			'text_order'       => array( 'openrouter', 'anthropic', 'gemini', 'openai', 'deepseek', 'cloudflare' ), // Tried from first to last.
 			'switch_text'      => 'off',         // Model switcher for text: off | free | paid | free_paid.
@@ -208,9 +205,7 @@ class KAW_Settings {
 		// Keep the stored key when the password field is left blank.
 		$out['api_key']        = '' !== trim( (string) $in['api_key'] ) ? sanitize_text_field( trim( $in['api_key'] ) ) : $old['api_key'];
 		$out['model']          = self::model_id( $in['model'] ) ? self::model_id( $in['model'] ) : $d['model'];
-		$out['temperature']    = min( 1.5, max( 0, (float) $in['temperature'] ) );
-		$out['max_tokens']     = min( 32000, max( 1000, (int) $in['max_tokens'] ) );
-		$out['monthly_budget'] = max( 0, (float) $in['monthly_budget'] );
+		// 1.1.1: temperature, max output tokens and the monthly budget are gone (writing is never limited).
 		$modes                    = array_keys( KAW_AI::switch_modes() );
 		$out['switch_text']       = in_array( $in['switch_text'], $modes, true ) ? $in['switch_text'] : 'off';
 		$out['switch_img']        = in_array( $in['switch_img'], $modes, true ) ? $in['switch_img'] : 'off';
@@ -221,8 +216,18 @@ class KAW_Settings {
 		$out['switch_cooldown']   = min( 1440, max( 0, (int) $in['switch_cooldown'] ) );
 
 		$tids                  = KAW_Providers::ids();
-		$out['text_providers'] = self::text_providers( (array) $in['text_providers'], (array) $old['text_providers'], 'settings' === $section );
+		$out['text_providers'] = self::text_providers( (array) $in['text_providers'], (array) $old['text_providers'], false );
 		$torder                = array_values( array_intersect( array_map( 'sanitize_key', (array) $in['text_order'] ), $tids ) );
+		if ( 'settings' === $section && isset( $in['text_write'] ) ) {
+			// "Write with" and "If it fails, try": those providers are on, in that order; the rest are off.
+			$chain = array_merge( array( (string) $in['text_write'] ), array_map( 'strval', (array) ( $in['text_backup'] ?? array() ) ) );
+			$chain = array_values( array_unique( array_intersect( array_map( 'sanitize_key', $chain ), $tids ) ) );
+			$chain = $chain ? $chain : array( 'openrouter' );
+			foreach ( $tids as $tid ) {
+				$out['text_providers'][ $tid ]['enabled'] = in_array( $tid, $chain, true ) ? 1 : 0;
+			}
+			$torder = $chain;
+		}
 		$out['text_order']     = array_values( array_unique( array_merge( $torder, $tids ) ) );
 
 		$ids                  = array_keys( KAW_Images::providers() );

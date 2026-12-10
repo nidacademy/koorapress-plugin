@@ -77,32 +77,56 @@ class KAW_AI {
 			KAW_Jobs::beat();
 		}
 
+		// No temperature and no output limit unless a caller asks: the model's own defaults and maximum apply.
 		$body = array(
 			'model'           => $model,
 			'messages'        => $messages,
-			'temperature'     => (float) ( $opts['temperature'] ?? KAW_Settings::get( 'temperature' ) ),
-			'max_tokens'      => (int) ( $opts['max_tokens'] ?? KAW_Settings::get( 'max_tokens' ) ),
 			'response_format' => array( 'type' => 'json_object' ),
 			'usage'           => array( 'include' => true ),
 		);
+		if ( isset( $opts['temperature'] ) ) {
+			$body['temperature'] = (float) $opts['temperature'];
+		}
+		$limit = ! empty( $opts['max_tokens'] ) ? (int) $opts['max_tokens'] : self::max_out( $model );
+		if ( $limit > 0 ) {
+			$body['max_tokens'] = $limit; // Anthropic models need a number: the model's own maximum.
+		}
 		if ( ! empty( $opts['reasoning'] ) ) {
 			$body['reasoning'] = array( 'effort' => (string) $opts['reasoning'] );
 		}
 
 		self::$active = $model;
-		$res          = wp_remote_post(
-			self::ENDPOINT,
-			array(
-				'timeout' => $timeout,
-				'headers' => array(
-					'Authorization' => 'Bearer ' . $key,
-					'Content-Type'  => 'application/json',
-					'HTTP-Referer'  => home_url( '/' ),
-					'X-Title'       => get_bloginfo( 'name' ),
-				),
-				'body'    => wp_json_encode( $body ),
-			)
-		);
+		for ( $try = 0; $try < 3; $try++ ) {
+			$res = wp_remote_post(
+				self::ENDPOINT,
+				array(
+					'timeout' => $timeout,
+					'headers' => array(
+						'Authorization' => 'Bearer ' . $key,
+						'Content-Type'  => 'application/json',
+						'HTTP-Referer'  => home_url( '/' ),
+						'X-Title'       => get_bloginfo( 'name' ),
+					),
+					'body'    => wp_json_encode( $body ),
+				)
+			);
+			if ( is_wp_error( $res ) || 200 === (int) wp_remote_retrieve_response_code( $res ) ) {
+				break;
+			}
+			// A limit the model or the account's credit cannot take: send the number OpenRouter allows.
+			$err = json_decode( wp_remote_retrieve_body( $res ), true );
+			$msg = (string) ( $err['error']['message'] ?? '' );
+			if ( isset( $body['max_tokens'] ) && preg_match( '/can only afford (\d+)/i', $msg, $x ) && (int) $x[1] >= 1000 && (int) $x[1] < $body['max_tokens'] ) {
+				$body['max_tokens'] = (int) $x[1];
+				continue;
+			}
+			$fixed = isset( $body['max_tokens'] ) ? KAW_Providers::loosen( array( 'max_tokens' => $body['max_tokens'] ), $msg ) : null;
+			if ( $fixed && isset( $fixed['max_tokens'] ) && $fixed['max_tokens'] < $body['max_tokens'] ) {
+				$body['max_tokens'] = $fixed['max_tokens'];
+				continue;
+			}
+			break;
+		}
 
 		self::$active = '';
 		if ( class_exists( 'KAW_Jobs' ) ) {
@@ -143,6 +167,20 @@ class KAW_AI {
 				'reasoning_tokens'  => (int) ( $data['usage']['completion_tokens_details']['reasoning_tokens'] ?? 0 ),
 			),
 		);
+	}
+
+	/** Highest reply length of an OpenRouter model (0 = unknown, then OpenRouter's own default applies). Capped at 64000. */
+	public static function max_out( $model ) {
+		$list = self::models();
+		if ( is_wp_error( $list ) ) {
+			return 0;
+		}
+		foreach ( $list as $m ) {
+			if ( $m['id'] === $model ) {
+				return min( 64000, (int) ( $m['max_out'] ?? 0 ) );
+			}
+		}
+		return 0;
 	}
 
 	/** chat() for a direct provider: same time limits, heartbeat and reply shape. */
@@ -439,7 +477,7 @@ class KAW_AI {
 	 * @return array|WP_Error chat() result plus 'data' (decoded array or null) and 'max_tokens'.
 	 */
 	public static function chat_json( array $messages, array $opts = array() ) {
-		$max = (int) ( $opts['max_tokens'] ?? KAW_Settings::get( 'max_tokens' ) );
+		$max = (int) ( $opts['max_tokens'] ?? 0 ); // 0 = the model's own maximum.
 		$a   = self::chat( $messages, array( 'max_tokens' => $max ) + $opts );
 		if ( is_wp_error( $a ) ) {
 			return $a;
@@ -450,8 +488,8 @@ class KAW_AI {
 			return $a;
 		}
 
-		$more = min( 32000, $max * 2 );
-		$why  = 'length' === $a['finish'] ? sprintf( 'was cut off at %d tokens', $max ) : 'was not valid JSON';
+		$more = $max > 0 ? $max * 2 : 0;
+		$why  = 'length' === $a['finish'] ? ( $max > 0 ? sprintf( 'was cut off at %d tokens', $max ) : 'was cut off at the model\'s own limit' ) : 'was not valid JSON';
 		KAW_Logger::info( 'ai', sprintf( 'The reply from %s %s; trying once more.', $a['model'], $why ), array( 'usage' => $a['usage'], 'finish' => $a['finish'], 'new_limit' => $more ) );
 		$retry = array( 'max_tokens' => $more ) + $opts + array( 'timeout' => 300 );
 		if ( $a['usage']['reasoning_tokens'] > 0 ) {
@@ -479,9 +517,9 @@ class KAW_AI {
 		$think = $r['usage']['reasoning_tokens'] ?? 0;
 		if ( 'length' === ( $r['finish'] ?? '' ) ) {
 			return sprintf(
-				'%s did not finish the article: its reply was cut off twice (limit %d tokens%s). Choose a stronger text model, or raise Max output tokens in Settings.',
+				'%s did not finish the article: its reply was cut off twice (%s%s). Choose a stronger text model.',
 				$r['model'],
-				$r['max_tokens'] ?? 0,
+				! empty( $r['max_tokens'] ) ? sprintf( 'limit %d tokens', $r['max_tokens'] ) : 'at the model\'s own limit',
 				$think ? sprintf( '; %d tokens went to thinking over both attempts', $think ) : ''
 			);
 		}
@@ -494,7 +532,7 @@ class KAW_AI {
 	 * @return array|WP_Error List of { id, name, in, out, context } with prices in USD per 1M tokens.
 	 */
 	public static function models( $refresh = false ) {
-		$cached = get_transient( 'kaw_models_v2' );
+		$cached = get_transient( 'kaw_models_v3' );
 		if ( ! $refresh && is_array( $cached ) ) {
 			return $cached;
 		}
@@ -520,12 +558,13 @@ class KAW_AI {
 				'out'     => round( (float) ( $m['pricing']['completion'] ?? 0 ) * 1000000, 4 ),
 				'context' => (int) ( $m['context_length'] ?? 0 ),
 				'json'    => in_array( 'response_format', (array) ( $m['supported_parameters'] ?? array() ), true ) ? 1 : 0,
+				'max_out' => (int) ( $m['top_provider']['max_completion_tokens'] ?? 0 ),
 			);
 		}
 		usort( $out, function ( $a, $b ) {
 			return strcasecmp( $a['name'], $b['name'] );
 		} );
-		set_transient( 'kaw_models_v2', $out, 6 * HOUR_IN_SECONDS );
+		set_transient( 'kaw_models_v3', $out, 6 * HOUR_IN_SECONDS );
 		return $out;
 	}
 

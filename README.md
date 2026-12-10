@@ -45,7 +45,7 @@ Running a football site? Pair it with the **[KooraPress Theme and KooraPress Cor
   </tr>
   <tr>
     <td><img src=".github/images/automation.webp" alt="Automation"><br><b>Automation</b>: feeds and bulk keywords each run on their own switch, with their own models, article settings, links and publishing.</td>
-    <td><img src=".github/images/settings.webp" alt="Settings"><br><b>Settings</b>: OpenRouter key, monthly budget, default models and image providers with automatic failover.</td>
+    <td><img src=".github/images/settings.webp" alt="Settings"><br><b>Settings</b>: text AI keys (OpenRouter, Anthropic, Gemini, OpenAI, DeepSeek, Cloudflare), default models and image providers with automatic failover.</td>
   </tr>
   <tr>
     <td colspan="2" align="center"><img src=".github/images/featured-image.webp" alt="Generated featured image" width="60%"><br><b>Featured images</b> made on your server from your own backgrounds.</td>
@@ -63,7 +63,7 @@ Running a football site? Pair it with the **[KooraPress Theme and KooraPress Cor
 | 📈 **Rank Math ready** | SEO title, meta description, focus keyword, slug, primary category, keyword density and power words, plus an automatic repair pass and a "Fix with AI" button. |
 | 🖼 **Branded featured images** | Made on your server (no image API) from your backgrounds, with the headline, your site icon and site name. Never copies news agency photos. |
 | 🔗 **Smart links** | Internal links to related posts and league pages; source links with nofollow, new-tab and blocked-domain controls. |
-| 🗓 **Publishing control** | Draft, publish or schedule; articles per day, active hours and a monthly AI budget cap. |
+| 🗓 **Publishing control** | Draft, publish or schedule; articles per day and active hours. |
 | 📋 **Activity log and reset** | See everything the plugin did, and reset it to a fresh install in one click. |
 | 🔄 **Updates from GitHub** | New versions show under **Dashboard → Updates**. |
 
@@ -98,7 +98,7 @@ KooraPress Plugin runs on any WordPress site. No site yet? We use **Hostinger** 
 
 1. Download **koora-autowriter.zip** and upload it in **Plugins → Add New → Upload Plugin**, then activate it.
 2. Create an API key at [openrouter.ai/keys](https://openrouter.ai/keys) and add it in **KooraPress Plugin → Settings** (or define `KAW_OPENROUTER_KEY` in `wp-config.php`).
-3. Pick a model, the publishing mode (start with **Draft**) and your daily limit and budget.
+3. Pick a model, the publishing mode (start with **Draft**) and your daily limit.
 4. Check the feeds in **KooraPress Plugin → Feeds**, then click **Turn on** on the dashboard.
 
 AI writing is billed by OpenRouter per article, depending on the model. Featured images are free (made on your server). Rank Math SEO is recommended.

@@ -17,6 +17,9 @@ class KAW_Providers {
 	/** Anthropic API version sent with every request. */
 	const ANTHROPIC_VERSION = '2026-10-21';
 
+	/** Reply length asked for when nothing sets one: more than an article ever needs, so it never cuts one off. */
+	const NO_LIMIT = 32000;
+
 	/**
 	 * Provider catalogue: label, fields, default model, suggested models, key page, note.
 	 * 'shared' names the image provider whose key (and account) is used when this one's box is empty.
@@ -316,10 +319,14 @@ class KAW_Providers {
 		$body = array(
 			'model'           => $model,
 			'messages'        => $messages,
-			'temperature'     => (float) ( $opts['temperature'] ?? KAW_Settings::get( 'temperature' ) ),
 			'response_format' => array( 'type' => 'json_object' ),
 		);
-		$max = (int) ( $opts['max_tokens'] ?? KAW_Settings::get( 'max_tokens' ) );
+		if ( isset( $opts['temperature'] ) ) {
+			$body['temperature'] = (float) $opts['temperature'];
+		}
+		// No limit of our own: a high number, lowered to the model's maximum when the provider says so
+		// (some, like DeepSeek, would otherwise use a small default).
+		$max = ! empty( $opts['max_tokens'] ) ? (int) $opts['max_tokens'] : self::NO_LIMIT;
 		if ( 'openai' === $pid ) {
 			$body['max_completion_tokens'] = $max; // Newer OpenAI models refuse max_tokens.
 		} else {
@@ -436,7 +443,7 @@ class KAW_Providers {
 		}
 		$body = array(
 			'model'      => $model,
-			'max_tokens' => (int) ( $opts['max_tokens'] ?? KAW_Settings::get( 'max_tokens' ) ),
+			'max_tokens' => ! empty( $opts['max_tokens'] ) ? (int) $opts['max_tokens'] : self::NO_LIMIT,
 			'messages'   => $turns,
 		);
 		if ( $system ) {

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.1
+
+- **Simpler Text AI settings.** One plain row per provider: its key, its model and a Test button. Below them, "Write with" picks the provider that writes, and "If it fails, try" picks up to two backups. The folding cards, arrows and price boxes are gone.
+- **No more limits on writing.** Temperature, Max output tokens and the monthly budget were removed. Each model uses its own defaults and its own maximum reply length, so articles are never cut off by a setting, and writing never pauses for a budget. Spending is still recorded and shown.
+
 ## 1.1.0
 
 - **More text AI providers.** Settings → Text AI (was "Text AI · OpenRouter") now has six providers: OpenRouter, Anthropic (Claude), Google Gemini, OpenAI, DeepSeek and Cloudflare Workers AI. Each has an on/off switch, its key, a model (with a Load button that lists the provider's models), a "Get a key" link and a Test button.

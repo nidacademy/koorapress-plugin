@@ -4,7 +4,7 @@ Tags: football, soccer, rss, ai, autoblog
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.1.0
+Stable tag: 1.1.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -25,7 +25,7 @@ Developed by [Nid Academy](https://www.nidacademy.org).
 * Rank Math: SEO title, meta description, focus keyword, slug, primary category, keyword density, power words and an automatic repair pass; built-in Rank Math checklist on the dashboard
 * Branded featured images generated on your server (no image API), from your own backgrounds
 * Internal links to related posts and section pages; external links to the sources with nofollow, new-tab and blocked-domain controls
-* Publish, draft or schedule modes, daily limits, active hours and a monthly AI budget cap
+* Publish, draft or schedule modes, daily limits and active hours
 * Activity log and a one-click reset
 
 == Installation ==
@@ -54,7 +54,7 @@ KooraPress Plugin is developed by Nid Academy: https://www.nidacademy.org
 1. Dashboard: articles today, AI spend, the ranked story queue and articles being written in the background.
 2. Generate: write one article from a keyword in five steps, with facts from your feeds and a news search, your own notes, or none.
 3. Automation: feeds and bulk keywords each run on their own switch, with their own models, article settings, links and publishing.
-4. Settings: Text AI providers, monthly budget, default models and image providers with automatic failover.
+4. Settings: Text AI providers, default models and image providers with automatic failover.
 5. Example featured image, generated on your server from your own backgrounds.
 
 == External services ==
@@ -73,6 +73,10 @@ This plugin connects to these services:
 The writing method in the default prompts is adapted from claude-blog by Daniel Agrici (MIT, https://github.com/AgriciDaniel/claude-blog) and the FLOW prompt library (CC BY 4.0, https://github.com/AgriciDaniel/flow), rewritten for football news.
 
 == Changelog ==
+
+= 1.1.1 =
+* Simpler Text AI settings: one row per provider (key, model, Test), then "Write with" and "If it fails, try".
+* Temperature, Max output tokens and the monthly budget were removed: models use their own defaults and maximum, and writing never pauses for a budget.
 
 = 1.1.0 =
 * More text AI providers in Settings → Text AI: OpenRouter, Anthropic (Claude), Google Gemini, OpenAI, DeepSeek and Cloudflare Workers AI, each with a switch, key, model list, key link and Test button.

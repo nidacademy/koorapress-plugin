@@ -684,9 +684,26 @@ body.kaw-page #wpfooter a { color: #5d6570; }
 .kaw-pub-val strong { font-size: 15px; }
 .kaw-pub-note { margin-top: 8px; }
 
-/* Text AI providers (1.1.0). */
-.kaw-prov-model { display: block; font-weight: 400; font-size: 12px; color: var(--kaw-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.kaw-prov-grid .kaw-model-row { display: flex; gap: 6px; }
-.kaw-prov-grid .kaw-model-row input { flex: 1; min-width: 0; }
-.kaw-prov-wide { display: grid; gap: 6px; }
-.kaw-prov-label { font-size: 12.5px; font-weight: 600; color: var(--kaw-soft); }
+/* Text AI key list (1.1.1). */
+.kaw-tkeys { container-type: inline-size; }
+.kaw-tk { display: grid; grid-template-columns: minmax(150px, 190px) minmax(0, 1fr) minmax(0, 1.25fr) auto; gap: 10px 14px; align-items: start; padding: 14px 18px; border-bottom: 1px solid var(--kaw-line); }
+.kaw-tk:last-child { border-bottom: 0; }
+.kaw-tk-name { display: grid; gap: 3px; padding-top: 6px; }
+.kaw-tk-name strong { color: var(--kaw-text); font-size: 14px; }
+.kaw-tk-name a { font-size: 12px; text-decoration: none; }
+.kaw-tk-state { font-size: 12px; color: var(--kaw-muted); display: inline-flex; align-items: center; gap: 6px; }
+.kaw-tk-state::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--kaw-line); }
+.kaw-tk-state.is-on { color: #1e7b3a; }
+.kaw-tk-state.is-on::before { background: #2ea44f; }
+.kaw-tk-key { display: grid; gap: 6px; }
+.kaw-tk-key input, .kaw-tk-model input[type="text"] { width: 100%; }
+.kaw-tk-clear { font-size: 12px; color: var(--kaw-muted); display: inline-flex; align-items: center; gap: 6px; }
+.kaw-tk-model .kaw-model-row { display: flex; gap: 6px; }
+.kaw-tk-model .kaw-model-row input { flex: 1; min-width: 0; }
+.kaw-tk-out { grid-column: 1 / -1; }
+@container (max-width: 760px) {
+	.kaw-tk { grid-template-columns: 1fr auto; }
+	.kaw-tk-name { grid-column: 1 / -1; grid-auto-flow: column; justify-content: start; align-items: center; gap: 12px; padding: 0; }
+	.kaw-tk-key, .kaw-tk-model { grid-column: 1 / -1; }
+	.kaw-tk-test { grid-column: 1 / -1; }
+}

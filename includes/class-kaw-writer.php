@@ -59,10 +59,6 @@ class KAW_Writer {
 		if ( ! KAW_AI::ready() ) {
 			return array( 'all' => new WP_Error( 'kaw_no_key', 'No text AI provider is set up (Settings → Text AI).' ) );
 		}
-		if ( (float) $s['monthly_budget'] > 0 && KAW_Logger::month_cost() >= (float) $s['monthly_budget'] ) {
-			KAW_Logger::error( 'budget', 'Monthly budget reached; generation paused.' );
-			return array( 'all' => new WP_Error( 'kaw_budget', 'Monthly budget reached.' ) );
-		}
 		if ( get_transient( self::LOCK ) ) {
 			return array( 'all' => new WP_Error( 'kaw_locked', 'Another generation is running.' ) );
 		}
@@ -213,9 +209,6 @@ class KAW_Writer {
 	/** Write a manual article from a Generate payload. @return array|WP_Error */
 	public static function write_custom( array $payload ) {
 		$s = KAW_Settings::all();
-		if ( (float) $s['monthly_budget'] > 0 && KAW_Logger::month_cost() >= (float) $s['monthly_budget'] ) {
-			return new WP_Error( 'kaw_budget', 'Monthly budget reached.' );
-		}
 		$opts  = KAW_Generate::options( $payload );
 		$state = KAW_Jobs::state();
 		if ( ! empty( $state['story'] ) ) {
@@ -305,14 +298,13 @@ class KAW_Writer {
 			) );
 			$chat     = array(
 				'model'      => $o['model'],
-				'max_tokens' => min( 32000, max( (int) $s['max_tokens'], (int) $o['target_words'] * 8 ) ),
 			);
 			// Long articles: plan the sections and facts first, then write from the plan.
 			$outline = null;
 			$plan_ai = null;
 			if ( (int) $o['target_words'] >= 1100 && ! KAW_Prompts::outline_off() ) {
 				KAW_Jobs::step( 'Planning the article' );
-				$plan_ai = KAW_AI::chat_json_switch( KAW_Prompt::outline_messages( $story, $s, $o ), array( 'model' => $o['model'], 'max_tokens' => 4000 ) );
+				$plan_ai = KAW_AI::chat_json_switch( KAW_Prompt::outline_messages( $story, $s, $o ), array( 'model' => $o['model'] ) );
 				if ( is_wp_error( $plan_ai ) ) {
 					KAW_Logger::error( 'outline', 'Outline step skipped: ' . $plan_ai->get_error_message() );
 				} else {
