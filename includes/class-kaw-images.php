@@ -10,6 +10,10 @@ class KAW_Images {
 
 	const STATUS = 'kaw_img_status'; // Last result per provider: { ok, time, message }.
 
+	/** Seconds to wait for one image (the host stops a request after ~120 s), and minutes a failed provider is skipped (1.1.10: fixed). */
+	const TIMEOUT_S   = 90;
+	const COOLDOWN_MIN = 15;
+
 	/**
 	 * Provider catalogue.
 	 * kind: ai (prompt → image) | stock (search words → photo).
@@ -189,7 +193,7 @@ class KAW_Images {
 		$st        = (array) get_option( self::STATUS, array() );
 		$st[ $id ] = array( 'ok' => $ok ? 1 : 0, 'time' => time(), 'message' => mb_substr( (string) $message, 0, 300 ) );
 		update_option( self::STATUS, $st, false );
-		$mins = (int) KAW_Settings::get( 'img_cooldown' );
+		$mins = self::COOLDOWN_MIN;
 		if ( $ok ) {
 			delete_transient( 'kaw_img_cool_' . $id );
 		} elseif ( $mins > 0 ) {
@@ -309,7 +313,7 @@ class KAW_Images {
 	}
 
 	private static function timeout() {
-		return max( 15, min( 300, (int) KAW_Settings::get( 'img_timeout' ) ) );
+		return self::TIMEOUT_S;
 	}
 
 	/* ---------- Providers ---------- */

@@ -28,6 +28,7 @@ class KAW_Providers {
 		return array(
 			'openrouter' => array(
 				'label'  => 'OpenRouter',
+				'tag'    => 'Hundreds of models',
 				'fields' => array( 'key' => 'API key' ),
 				'model'  => '',
 				'models' => array(),
@@ -37,6 +38,7 @@ class KAW_Providers {
 			),
 			'anthropic'  => array(
 				'label'  => 'Anthropic (Claude)',
+				'tag'    => 'Claude, strong in Arabic',
 				'fields' => array( 'key' => 'API key' ),
 				'model'  => 'claude-sonnet-5-5',
 				'models' => array( 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-opus-5-5', 'claude-fable-5-2' ),
@@ -46,6 +48,7 @@ class KAW_Providers {
 			),
 			'gemini'     => array(
 				'label'  => 'Google Gemini',
+				'tag'    => 'Free tier',
 				'fields' => array( 'key' => 'API key' ),
 				'model'  => 'gemini-3.8-flash',
 				'models' => array( 'gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-4-hydrogen' ),
@@ -56,6 +59,7 @@ class KAW_Providers {
 			),
 			'openai'     => array(
 				'label'  => 'OpenAI',
+				'tag'    => 'GPT models',
 				'fields' => array( 'key' => 'API key' ),
 				'model'  => 'gpt-6-luna',
 				'models' => array( 'gpt-6-luna', 'gpt-6.1-terra', 'gpt-6.2-sol', 'gpt-5.4-mini' ),
@@ -65,6 +69,7 @@ class KAW_Providers {
 			),
 			'deepseek'   => array(
 				'label'  => 'DeepSeek',
+				'tag'    => 'Very cheap',
 				'fields' => array( 'key' => 'API key' ),
 				'model'  => 'deepseek-chat',
 				'models' => array( 'deepseek-chat', 'deepseek-reasoner' ),
@@ -74,6 +79,7 @@ class KAW_Providers {
 			),
 			'cloudflare' => array(
 				'label'  => 'Cloudflare Workers AI',
+				'tag'    => 'Daily free use',
 				'fields' => array( 'account' => 'Account ID', 'key' => 'API token' ),
 				'model'  => '@cf/openai/gpt-oss-120b',
 				'models' => array( '@cf/openai/gpt-oss-120b', '@cf/meta/llama-3.3-70b-instruct-fp8-fast', '@cf/qwen/qwen3-30b-a3b-fp8', '@cf/openai/gpt-oss-20b' ),
@@ -83,6 +89,15 @@ class KAW_Providers {
 				'shared' => 'cloudflare',
 			),
 		);
+	}
+
+	/** Logo of a provider: [ color, path ] (Simple Icons, CC0). */
+	public static function logo( $id ) {
+		static $logos = null;
+		if ( null === $logos ) {
+			$logos = include __DIR__ . '/kaw-logos.php';
+		}
+		return $logos[ $id ] ?? array( 'color' => '#888888', 'path' => '' );
 	}
 
 	public static function ids() {
@@ -102,8 +117,8 @@ class KAW_Providers {
 		$pos = strpos( $ref, self::SEP );
 		if ( false !== $pos ) {
 			$pid = substr( $ref, 0, $pos );
-			if ( in_array( $pid, self::ids(), true ) && 'openrouter' !== $pid ) {
-				return array( $pid, substr( $ref, $pos + strlen( self::SEP ) ) );
+			if ( in_array( $pid, self::ids(), true ) ) {
+				return array( $pid, substr( $ref, $pos + strlen( self::SEP ) ) ); // "openrouter::x" = x, picked by hand.
 			}
 		}
 		return array( 'openrouter', $ref );

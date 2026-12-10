@@ -59,6 +59,8 @@ class KAW_AI {
 		if ( 'openrouter' !== $pid ) {
 			return self::chat_direct( $pid, $bare, $messages, $opts );
 		}
+		$model = $bare; // "openrouter::x" is x.
+		$opts['model'] = $bare;
 		$key = KAW_Settings::api_key();
 		if ( ! $key ) {
 			return new WP_Error( 'kaw_no_key', 'OpenRouter API key is not set.' );
@@ -213,55 +215,76 @@ class KAW_AI {
 
 	/** True when at least one text provider can write. */
 	public static function ready() {
-		return (bool) KAW_Providers::available();
+		return (bool) KAW_Providers::available() || (bool) self::backups();
 	}
 
 	/**
-	 * Models to try for one request, across providers in the saved order. The OpenRouter
-	 * slot holds the chosen OpenRouter model and its switcher's models; every other provider
-	 * adds its own model. A model picked by hand (Generate, an automation) goes first.
+	 * Models to try for one request (1.1.9): the model picked by hand (Generate, an automation), else the
+	 * default model (the writer chosen in Settings → Text AI); then the Model switcher's backup list, in
+	 * its order. Models of providers without a key and models already tried for this article are skipped; a model that failed recently is tried after the others.
 	 *
 	 * @return string[]
 	 */
 	public static function chain( $first ) {
 		$first   = (string) $first;
 		$default = (string) KAW_Settings::get( 'model' );
-		$ready   = KAW_Providers::available();
-		if ( ! $ready ) {
-			return array( $first );
+		// "openrouter::model" = an OpenRouter model picked by hand: it goes first even when it is the Settings model.
+		$pinned = 0 === strpos( $first, 'openrouter' . KAW_Providers::SEP );
+		if ( $pinned ) {
+			$first = substr( $first, strlen( 'openrouter' . KAW_Providers::SEP ) );
 		}
-		list( $fpid ) = KAW_Providers::split( $first );
-		$explicit     = '' !== $first && $first !== $default && $first !== KAW_Providers::primary() && in_array( $fpid, $ready, true );
-		$cool         = self::cooling_models();
-		$list         = array();
-		$later        = array();
-		foreach ( $ready as $pid ) {
-			if ( 'openrouter' === $pid ) {
-				$list = array_merge( $list, self::candidates( 'openrouter' === $fpid && '' !== $first ? $first : $default ) );
-				continue;
-			}
-			$ref = KAW_Providers::ref( $pid, KAW_Providers::config( $pid )['model'] );
-			if ( in_array( $ref, self::$skip, true ) ) {
-				continue; // Already tried for this article in an earlier request.
+		$writer = KAW_Providers::primary();
+		if ( ! $pinned && $first === $default && $first !== $writer ) {
+			$first = ''; // The Settings OpenRouter model passed as "the default": use the writer.
+		}
+		$heads = array();
+		if ( '' !== $first && self::usable( $first ) ) {
+			$heads[] = $first;
+		}
+		if ( '' !== $writer ) {
+			$heads[] = $writer;
+		}
+		$cool = self::cooling_models();
+		$warm = array();
+		$late = array();
+		foreach ( array_merge( $heads, self::backups() ) as $ref ) {
+			if ( in_array( $ref, self::$skip, true ) || in_array( $ref, $warm, true ) || in_array( $ref, $late, true ) ) {
+				continue; // Already tried for this article, or listed twice.
 			}
 			if ( ! empty( $cool[ $ref ] ) ) {
-				$later[] = $ref; // Failed recently: try it after the others.
+				$late[] = $ref; // Failed recently: tried after the others.
 			} else {
-				$list[] = $ref;
+				$warm[] = $ref;
 			}
 		}
-		$list = array_values( array_unique( array_filter( array_merge( $list, $later ) ) ) );
-		if ( $explicit && ( in_array( $first, $list, true ) || ( 'openrouter' !== $fpid && ! in_array( $first, self::$skip, true ) ) ) ) {
-			$list = array_values( array_diff( $list, array( $first ) ) );
-			array_unshift( $list, $first );
+		$list = array_merge( $warm, $late ); // The whole list is tried (1.1.10: no cap; the list itself is the limit).
+		if ( $list ) {
+			return $list;
 		}
-		return $list ? $list : array( '' !== $first ? $first : self::default_model() );
+		$fall = '' !== $first ? $first : ( '' !== $writer ? $writer : $default );
+		return array( $fall );
+	}
+
+	/** True when the model's provider has its key ("anthropic::…" needs Anthropic's; a plain id needs OpenRouter's). */
+	public static function usable( $ref ) {
+		list( $pid ) = KAW_Providers::split( $ref );
+		return '' !== (string) $ref && KAW_Providers::configured( $pid );
+	}
+
+	/** The Model switcher's backup models, in order, without those whose provider has no key. */
+	public static function backups() {
+		$ids = preg_split( '/[\s,]+/', (string) KAW_Settings::get( 'switch_list' ) );
+		$ids = array_map( array( 'KAW_Settings', 'model_id' ), $ids );
+		return array_values( array_unique( array_filter( $ids, array( __CLASS__, 'usable' ) ) ) );
 	}
 
 	/* ---------- Model switcher ---------- */
 
 	/** Routers pick a model by themselves, so the switcher replaces them with real model IDs. */
 	const ROUTERS = array( 'openrouter/auto', 'openrouter/free' );
+
+	/** Minutes a failed model is skipped while other models are left (1.1.10: fixed). */
+	const COOLDOWN_MIN = 60;
 
 	/** Switcher modes for text and image models. */
 	public static function switch_modes() {
@@ -273,9 +296,9 @@ class KAW_AI {
 		);
 	}
 
-	/** True when another model can take over: the switcher is on, or more than one text provider is ready. */
+	/** True when another model can take over: the Model switcher has a backup model ready. */
 	public static function switching() {
-		return 'off' !== (string) KAW_Settings::get( 'switch_text' ) || count( KAW_Providers::available() ) > 1;
+		return (bool) self::backups();
 	}
 
 	/**
@@ -300,85 +323,35 @@ class KAW_AI {
 	}
 
 	/**
-	 * Paid models from the owner's list, in their order, without any that cost more than the
-	 * price limit (per 1M output tokens). Models missing from OpenRouter's list are skipped.
-	 *
-	 * @return string[]
+	 * Models of the connected Text AI providers other than OpenRouter, for the Model switcher list:
+	 * [ id => "provider::model", name, provider, in, out, context, json, tier ]. Model lists come
+	 * from each provider (cached a day), or the built-in list when that request fails.
 	 */
-	public static function paid_models() {
-		$s     = KAW_Settings::all();
-		$max   = (float) $s['switch_paid_max'];
-		$known = self::models();
-		$price = is_wp_error( $known ) ? array() : wp_list_pluck( $known, 'out', 'id' );
-		$out   = array();
-		foreach ( preg_split( '/[\s,]+/', (string) $s['switch_paid_list'] ) as $id ) {
-			$id = KAW_Settings::model_id( $id );
-			if ( '' === $id || in_array( $id, self::ROUTERS, true ) ) {
+	public static function provider_models() {
+		$out = array();
+		$cat = KAW_Providers::catalog();
+		foreach ( KAW_Providers::ids() as $pid ) {
+			if ( 'openrouter' === $pid || ! KAW_Providers::configured( $pid ) ) {
 				continue;
 			}
-			if ( $price && ! isset( $price[ $id ] ) ) {
-				continue; // Not (or no longer) on OpenRouter.
+			$ids = KAW_Providers::models( $pid );
+			$ids = is_wp_error( $ids ) || ! $ids ? $cat[ $pid ]['models'] : $ids;
+			$ids = array_values( array_unique( array_merge( array( KAW_Providers::config( $pid )['model'] ), (array) $ids ) ) );
+			foreach ( array_filter( $ids ) as $m ) {
+				$price = KAW_Providers::price( $pid, $m );
+				$out[] = array(
+					'id'       => KAW_Providers::ref( $pid, $m ),
+					'name'     => $cat[ $pid ]['label'] . ': ' . $m,
+					'provider' => $pid,
+					'in'       => $price ? (float) $price[0] : null,
+					'out'      => $price ? (float) $price[1] : null,
+					'context'  => 0,
+					'json'     => true,
+					'tier'     => ! empty( $cat[ $pid ]['free'] ),
+				);
 			}
-			if ( $max > 0 && isset( $price[ $id ] ) && (float) $price[ $id ] > $max ) {
-				continue;
-			}
-			$out[] = $id;
 		}
 		return $out;
-	}
-
-	/**
-	 * The models to try for one request, in order: the chosen model, then the switcher's
-	 * models. Models that failed recently are left out while others remain.
-	 *
-	 * @return string[]
-	 */
-	public static function candidates( $first ) {
-		$s     = KAW_Settings::all();
-		$first = (string) $first;
-		$mode  = (string) $s['switch_text'];
-		if ( 'off' === $mode ) {
-			return array( $first );
-		}
-		$tries = max( 1, min( 10, (int) $s['switch_tries'] ) );
-		$cool  = self::cooling_models();
-		$warm  = function ( array $ids ) use ( $cool ) {
-			$ids  = array_values( array_unique( array_filter( $ids ) ) );
-			$keep = array_values( array_filter( $ids, function ( $id ) use ( $cool ) {
-				return empty( $cool[ $id ] );
-			} ) );
-			if ( $keep ) {
-				return $keep;
-			}
-			// Every model is paused: try them anyway, the one paused longest ago first.
-			usort( $ids, function ( $a, $b ) use ( $cool ) {
-				return (int) $cool[ $a ] <=> (int) $cool[ $b ];
-			} );
-			return $ids;
-		};
-		$skip  = self::$skip;
-		$fresh = function ( array $ids ) use ( $skip ) {
-			return array_values( array_diff( $ids, $skip ) );
-		};
-		$free = array();
-		$paid = array();
-		if ( in_array( $mode, array( 'free', 'free_paid' ), true ) ) {
-			$pinned = array_filter( array_map( array( 'KAW_Settings', 'model_id' ), preg_split( '/[\s,]+/', (string) $s['switch_free_list'] ) ) );
-			$free   = $fresh( $warm( array_merge( $pinned, self::free_models() ) ) );
-		}
-		if ( in_array( $mode, array( 'paid', 'free_paid' ), true ) ) {
-			$paid = $fresh( $warm( self::paid_models() ) );
-		}
-		$head = in_array( $first, self::ROUTERS, true ) || ! empty( $cool[ $first ] ) || in_array( $first, $skip, true ) ? array() : array( $first );
-		if ( 'free_paid' === $mode && $paid ) {
-			// Keep room for paid models at the end, so a run of failing free models still ends in a
-			// paid one. Free models tried in earlier requests of this article use up the free room.
-			$used = count( array_filter( $skip, array( __CLASS__, 'is_free' ) ) );
-			$room = max( $used ? 0 : 1, $tries - count( $head ) - min( 2, count( $paid ) ) - $used );
-			$free = array_slice( $free, 0, $room );
-		}
-		$list = array_slice( array_values( array_unique( array_merge( $head, $free, $paid ) ) ), 0, $tries );
-		return $list ? $list : array( $first );
 	}
 
 	/** Models that failed recently: id => time until they are tried again. */
@@ -391,8 +364,8 @@ class KAW_AI {
 	}
 
 	public static function cool_down( $id ) {
-		$mins = (int) KAW_Settings::get( 'switch_cooldown' );
-		if ( $mins <= 0 || in_array( $id, self::ROUTERS, true ) ) {
+		$mins = self::COOLDOWN_MIN;
+		if ( in_array( $id, self::ROUTERS, true ) ) {
 			return;
 		}
 		$all        = self::cooling_models();

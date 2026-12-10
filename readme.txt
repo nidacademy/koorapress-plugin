@@ -4,7 +4,7 @@ Tags: football, soccer, rss, ai, autoblog
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.1.1
+Stable tag: 1.1.11
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -73,6 +73,37 @@ This plugin connects to these services:
 The writing method in the default prompts is adapted from claude-blog by Daniel Agrici (MIT, https://github.com/AgriciDaniel/claude-blog) and the FLOW prompt library (CC BY 4.0, https://github.com/AgriciDaniel/flow), rewritten for football news.
 
 == Changelog ==
+
+= 1.1.11 =
+* Settings: Link rules moved under Image failover.
+
+= 1.1.10 =
+* Simpler settings: no Models per article cap (the whole backup list is tried); model and image pauses and the image wait are fixed.
+
+= 1.1.9 =
+* New Model switcher: one ordered list of backup models, added by provider then model.
+* Text AI: one provider writes ("Use for writing"); the writing-order chips are gone.
+
+= 1.1.8 =
+* Removed the Paid price limit setting: the switcher uses the paid models you list.
+
+= 1.1.7 =
+* Model switcher lists and uses the models of every connected Text AI provider, not only OpenRouter.
+
+= 1.1.6 =
+* Smaller cards, boxes and text on Settings, Generate and Automation.
+
+= 1.1.5 =
+* Generate and Automation use the same card look as Settings.
+
+= 1.1.4 =
+* New Settings look: each setting in its own rounded card, label on top, larger rounded boxes; provider logos beside the image provider choice and in the Image providers list.
+
+= 1.1.3 =
+* Generate and the automations can pick any connected Text AI provider (with its logo), the default writing order, or another OpenRouter model.
+
+= 1.1.2 =
+* New Text AI design: a tile per provider with its logo, one-click Connect (the key is checked for free first), and a drag-and-drop writing order.
 
 = 1.1.1 =
 * Simpler Text AI settings: one row per provider (key, model, Test), then "Write with" and "If it fails, try".

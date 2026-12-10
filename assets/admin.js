@@ -42,6 +42,29 @@
 	// One model list shared by every picker on the page.
 	var models = null;
 	var modelsLoading = null;
+	/* Models of the connected Text AI providers (1.1.7), for the model switcher lists. */
+	var directModels = null;
+	function fetchDirectModels() {
+		if ( directModels ) {
+			return Promise.resolve( directModels );
+		}
+		var body = new FormData();
+		body.append( 'action', 'kaw_switch_models' );
+		body.append( '_ajax_nonce', window.KAW.nonce );
+		return fetch( window.KAW.ajax, { method: 'POST', body: body, credentials: 'same-origin' } )
+			.then( function ( r ) {
+				return r.json();
+			} )
+			.then( function ( res ) {
+				directModels = res && res.success ? res.data : [];
+				return directModels;
+			} )
+			.catch( function () {
+				directModels = [];
+				return directModels;
+			} );
+	}
+
 	function fetchModels( refresh ) {
 		if ( models && ! refresh ) {
 			return Promise.resolve( models );
@@ -87,6 +110,8 @@
 	document.querySelectorAll( '[data-kaw-multi-picker]' ).forEach( multiPicker );
 	document.querySelectorAll( '[data-kaw-img-picker]' ).forEach( imagePicker );
 	providers();
+	document.querySelectorAll( '[data-kaw-tmodel]' ).forEach( textModelField );
+	document.querySelectorAll( '[data-kaw-lsel]' ).forEach( logoSelect );
 	notesToggle();
 	scheduler();
 	wizards();
@@ -507,7 +532,6 @@
 	 */
 	function multiPicker( root ) {
 		var kind   = root.dataset.kind;
-		var max    = parseFloat( root.dataset.max ) || 0;
 		var value  = root.querySelector( '[data-kaw-mm-value]' );
 		var listEl = root.querySelector( '[data-kaw-mm-list]' );
 		var empty  = root.querySelector( '[data-kaw-mm-empty]' );
@@ -520,15 +544,44 @@
 		var list   = panel.querySelector( '[data-kaw-list]' );
 		var foot   = panel.querySelector( '[data-kaw-foot]' );
 		var chosen = value.value.split( /\s+/ ).filter( Boolean );
+		var prov   = panel.querySelector( '[data-kaw-mm-prov]' );
+		var pool   = null;
+		var provs  = [];
+		try {
+			provs = JSON.parse( root.dataset.providers || '[]' );
+		} catch ( e ) {
+			provs = [];
+		}
+		var hasOR = provs.some( function ( p ) {
+			return 'openrouter' === p.id;
+		} );
+		function provLabel( id ) {
+			var pid = /::/.test( id ) ? id.split( '::' )[0] : 'openrouter';
+			var p   = provs.find( function ( x ) {
+				return x.id === pid;
+			} );
+			return p ? p.label : ( 'openrouter' === pid ? 'OpenRouter' : pid );
+		}
 
 		function isFree( m ) {
 			return /:free$/.test( m.id );
 		}
 		function mine( m ) {
+			if ( 'all' === kind ) {
+				// Every model the provider offers; OpenRouter's routers and zero-priced non-text models are left out.
+				return !! m.provider || ( 'openrouter/auto' !== m.id && 'openrouter/free' !== m.id && ( isFree( m ) || m.in > 0 || m.out > 0 ) );
+			}
+			if ( m.provider ) {
+				return 'free' === kind ? !! m.tier : true; // Free list: providers with a free allowance; paid list: all of them.
+			}
 			return 'free' === kind ? isFree( m ) : ! isFree( m ) && ( m.in > 0 || m.out > 0 );
 		}
+		function inProv( m ) {
+			var v = prov ? prov.value : '';
+			return ! v ? 'all' !== kind : ( 'openrouter' === v ? ! m.provider : m.provider === v );
+		}
 		function find( id ) {
-			return models ? models.find( function ( m ) {
+			return pool ? pool.find( function ( m ) {
 				return m.id === id;
 			} ) : null;
 		}
@@ -536,6 +589,12 @@
 			return '$' + ( v < 10 ? v.toFixed( 2 ) : v.toFixed( 1 ) );
 		}
 		function price( m ) {
+			if ( m.provider && ( null === m.in || null === m.out ) ) {
+				return 'Price unknown';
+			}
+			if ( m.provider && ! m.in && ! m.out ) {
+				return 'Free allowance';
+			}
 			return isFree( m ) ? 'Free' : money( m.in ) + ' / ' + money( m.out );
 		}
 		function ctx( n ) {
@@ -544,9 +603,6 @@
 		// "(free)" is on every free model's name; the list already says they are free.
 		function short( name ) {
 			return 'free' === kind ? name.replace( /\s*\(free\)\s*$/i, '' ) : name;
-		}
-		function tooDear( m ) {
-			return 'paid' === kind && max > 0 && m.out > max;
 		}
 
 		function iconBtn( icon, label, act ) {
@@ -574,18 +630,19 @@
 				row.dataset.id = id;
 				row.appendChild( el( 'span', 'kaw-mm-num', String( i + 1 ) ) );
 				var main = el( 'span', 'kaw-model-main' );
-				main.appendChild( el( 'span', 'kaw-model-name', m ? short( m.name ) : id ) );
+				main.appendChild( el( 'span', 'kaw-model-name', m ? short( m.provider ? m.name.replace( /^[^:]+:\s*/, '' ) : m.name ) : id.replace( /^[a-z]+::/, '' ) ) );
 				main.title = ( m ? m.name + ' · ' : '' ) + id;
 				main.appendChild( el( 'span', 'kaw-model-id', id ) );
 				row.appendChild( main );
 				var meta = el( 'span', 'kaw-mm-meta' );
-				if ( models && ! m ) {
-					meta.appendChild( el( 'span', 'kaw-badge is-amber', 'Not found' ) );
-					meta.title = 'Not on OpenRouter any more: the switcher skips it.';
-				} else if ( m && tooDear( m ) ) {
-					meta.appendChild( el( 'span', 'kaw-badge is-amber', 'Above limit' ) );
-					meta.title = 'Costs more than the paid price limit: the switcher skips it.';
-				} else if ( m && 'paid' === kind ) {
+				var gone = /::/.test( id ) || ( 'all' === kind && ! hasOR );
+				if ( 'all' === kind ) {
+					meta.appendChild( el( 'span', 'kaw-badge', provLabel( id ) ) );
+				}
+				if ( pool && ! m ) {
+					meta.appendChild( el( 'span', 'kaw-badge is-amber', gone ? 'Not connected' : 'Not found' ) );
+					meta.title = gone ? 'This provider has no key in Settings → Text AI: the switcher skips it.' : 'Not on OpenRouter any more: the switcher skips it.';
+				} else if ( m && ( 'paid' === kind || 'all' === kind ) ) {
 					meta.appendChild( el( 'span', 'kaw-model-price', price( m ) ) );
 				}
 				row.appendChild( meta );
@@ -629,7 +686,7 @@
 
 		function render() {
 			var terms = search.value.trim().toLowerCase().split( /\s+/ ).filter( Boolean );
-			var rows  = models.filter( mine ).filter( function ( m ) {
+			var rows  = pool.filter( mine ).filter( inProv ).filter( function ( m ) {
 				var hay = ( m.id + ' ' + m.name ).toLowerCase();
 				return terms.every( function ( t ) {
 					return hay.indexOf( t ) !== -1;
@@ -655,19 +712,19 @@
 				row.dataset.id = m.id;
 				row.appendChild( el( 'span', 'kaw-mm-check' + ( on ? ' is-on' : '' ) ) );
 				var left = el( 'span', 'kaw-model-main' );
-				left.appendChild( el( 'span', 'kaw-model-name', short( m.name ) ) );
+				left.appendChild( el( 'span', 'kaw-model-name', short( m.provider ? m.name.replace( /^[^:]+:\s*/, '' ) : m.name ) ) );
 				left.appendChild( el( 'span', 'kaw-model-id', m.id ) );
 				row.appendChild( left );
 				var right = el( 'span', 'kaw-model-meta' );
 				right.appendChild( el( 'span', 'kaw-model-price', price( m ) ) );
-				right.appendChild( el( 'span', 'kaw-model-ctx', ( m.context ? ctx( m.context ) + ' context' : '' ) + ( tooDear( m ) ? ' · above limit' : '' ) + ( ! m.json ? ' · no JSON mode' : '' ) ) );
+				right.appendChild( el( 'span', 'kaw-model-ctx', ( m.context ? ctx( m.context ) + ' context' : '' ) + ( ! m.json ? ' · no JSON mode' : '' ) ) );
 				row.appendChild( right );
 				list.appendChild( row );
 			} );
 			if ( ! rows.length ) {
 				list.appendChild( el( 'div', 'kaw-model-empty', search.value ? 'No models match “' + search.value + '”.' : 'No models found.' ) );
 			}
-			foot.textContent = chosen.length + ' chosen · ' + rows.length + ' ' + kind + ' models' + ( rows.length > shown.length ? ' (first ' + shown.length + ' shown; search to narrow)' : '' ) + ( 'paid' === kind ? ' · prices per 1M tokens (input / output)' : '' );
+			foot.textContent = chosen.length + ' chosen · ' + rows.length + ( 'all' === kind ? '' : ' ' + kind ) + ' models' + ( rows.length > shown.length ? ' (first ' + shown.length + ' shown; search to narrow)' : '' ) + ( 'free' !== kind ? ' · prices per 1M tokens (input / output)' : '' );
 		}
 
 		list.addEventListener( 'click', function ( e ) {
@@ -699,15 +756,58 @@
 			btn.querySelector( 'span:last-child' ).textContent = text;
 		}
 
+		// OpenRouter's list plus the connected providers' models.
+		function loadPool() {
+			return Promise.all( [
+				'all' === kind && ! hasOR ? Promise.resolve( [] ) : fetchModels( false ).catch( function () {
+					return [];
+				} ),
+				'all' === kind && ! provs.some( function ( p ) {
+					return 'openrouter' !== p.id;
+				} ) ? Promise.resolve( [] ) : fetchDirectModels(),
+			] ).then( function ( r ) {
+				pool = ( r[0] || [] ).concat( r[1] || [] );
+				if ( ! pool.length ) {
+					throw new Error( 'no models found' );
+				}
+				if ( prov && 'all' === kind ) {
+					// Step 1: the provider (only connected ones); step 2: its models.
+					prov.textContent = '';
+					provs.forEach( function ( p ) {
+						prov.appendChild( new Option( p.label, p.id ) );
+					} );
+					prov.hidden = false;
+				} else if ( prov ) {
+					var seen = {};
+					prov.textContent = '';
+					[ [ '', 'All providers' ] ].concat( ( r[0] || [] ).length ? [ [ 'openrouter', 'OpenRouter' ] ] : [] ).forEach( function ( o ) {
+						prov.appendChild( new Option( o[1], o[0] ) );
+					} );
+					( r[1] || [] ).forEach( function ( m ) {
+						if ( ! seen[ m.provider ] && mine( m ) ) {
+							seen[ m.provider ] = 1;
+							prov.appendChild( new Option( m.name.split( ':' )[0], m.provider ) );
+						}
+					} );
+					prov.hidden = prov.options.length < 3;
+				}
+				return pool;
+			} );
+		}
+
 		btn.addEventListener( 'click', function () {
-			if ( models ) {
+			if ( pool ) {
 				setOpen( panel.hidden );
+				return;
+			}
+			if ( 'all' === kind && ! provs.length ) {
+				note.textContent = 'Connect a provider in Text AI above first.';
 				return;
 			}
 			btn.disabled = true;
 			label( 'Loading…' );
 			note.textContent = '';
-			fetchModels( false )
+			loadPool()
 				.then( function () {
 					drawChosen();
 					setOpen( true );
@@ -717,7 +817,7 @@
 				} )
 				.finally( function () {
 					btn.disabled = false;
-					label( 'Load models' );
+					label( 'all' === kind ? 'Add models' : 'Load models' );
 				} );
 		} );
 
@@ -727,6 +827,9 @@
 		} );
 		search.addEventListener( 'input', render );
 		sort.addEventListener( 'change', render );
+		if ( prov ) {
+			prov.addEventListener( 'change', render );
+		}
 		search.addEventListener( 'keydown', function ( e ) {
 			if ( 'Escape' === e.key || 'Enter' === e.key ) {
 				// Enter must not submit the settings form.
@@ -747,7 +850,7 @@
 		drawChosen();
 		// Show names and prices of models already chosen (the list is cached on the server).
 		if ( chosen.length ) {
-			fetchModels( false ).then( drawChosen ).catch( function () {} );
+			loadPool().then( drawChosen ).catch( function () {} );
 		}
 	}
 
@@ -948,7 +1051,233 @@
 
 	/* Settings → Text AI and Image providers: order arrows, Test and Load buttons. */
 	function providers() {
-		document.querySelectorAll( '[data-kaw-providers]' ).forEach( providerBox );
+		document.querySelectorAll( '[data-kaw-providers]' ).forEach( function ( box ) {
+			if ( 'text' === box.dataset.kawProviders ) {
+				textAI( box );
+			} else {
+				providerBox( box );
+			}
+		} );
+	}
+
+	/* A select with the chosen provider's logo beside it (1.1.4). */
+	function logoSelect( box ) {
+		var sel   = box.querySelector( 'select' );
+		var slot  = box.querySelector( '[data-kaw-lsel-logo]' );
+		var logos = box.querySelector( '[data-kaw-lsel-logos]' );
+		if ( ! sel || ! slot || ! logos ) {
+			return;
+		}
+		function sync() {
+			slot.textContent = '';
+			var src = null;
+			logos.content.querySelectorAll( '[data-value]' ).forEach( function ( n ) {
+				if ( n.dataset.value === sel.value ) {
+					src = n.firstElementChild;
+				}
+			} );
+			if ( src ) {
+				slot.appendChild( src.cloneNode( true ) );
+			}
+			box.classList.toggle( 'has-logo', !! src );
+		}
+		sel.addEventListener( 'change', sync );
+		sync();
+	}
+
+	/* Generate / Automation → Text model (1.1.3): a connected provider, the default order, or another OpenRouter model. */
+	function textModelField( box ) {
+		var sel   = box.querySelector( '[data-kaw-tmodel-select]' );
+		var other = box.querySelector( '[data-kaw-tmodel-other]' );
+		var input = other.querySelector( '[data-kaw-model-input]' );
+		var name  = box.querySelector( '[data-kaw-tmodel-name]' ).value;
+		var slot  = box.querySelector( '[data-kaw-tmodel-logo]' );
+		var logos = box.querySelector( '[data-kaw-tmodel-logos]' );
+		function sync() {
+			var isOther = '__other' === sel.value;
+			var pid     = sel.options[ sel.selectedIndex ].dataset.pid || '';
+			other.hidden = ! isOther;
+			if ( isOther ) {
+				sel.removeAttribute( 'name' );
+				input.name = name;
+			} else {
+				sel.name = name;
+				input.removeAttribute( 'name' );
+			}
+			slot.textContent = '';
+			var src = pid && ! isOther ? logos.content.querySelector( '[data-pid="' + pid + '"] .kaw-ta-logo' ) : null;
+			if ( src ) {
+				slot.appendChild( src.cloneNode( true ) );
+			}
+			box.classList.toggle( 'has-logo', !! src );
+		}
+		sel.addEventListener( 'change', function () {
+			sync();
+			if ( '__other' === sel.value ) {
+				input.focus();
+			}
+		} );
+		sync();
+	}
+
+	/* Settings → Text AI (1.1.2): provider tiles (Connect, Manage key, Test, model list, Use for writing). */
+	function textAI( grid ) {
+		var panel  = grid.closest( '.kaw-ta' ) || document;
+		var writer = panel.querySelector( '[data-kaw-writer]' );
+		var none   = panel.querySelector( '[data-kaw-writer-none]' );
+
+		// One provider writes (1.1.9); backups live in Model switcher.
+		function setWriter( pid, saved ) {
+			if ( ! writer ) {
+				return;
+			}
+			writer.value = pid;
+			grid.querySelectorAll( '[data-kaw-provider]' ).forEach( function ( t ) {
+				var on   = '' !== pid && t.dataset.kawProvider === pid;
+				var pill = t.querySelector( '[data-kaw-pill] span:last-child' );
+				var use  = t.querySelector( '[data-kaw-use]' );
+				t.classList.toggle( 'is-writer', on );
+				if ( pill ) {
+					pill.textContent = on ? 'Writes' : 'Connected';
+				}
+				if ( use ) {
+					use.hidden = on;
+				}
+			} );
+			if ( none ) {
+				none.hidden = '' !== pid;
+			}
+			if ( ! saved ) {
+				var d = panel.querySelector( '[data-kaw-dirty]' );
+				if ( d ) {
+					d.hidden = false;
+				}
+			}
+		}
+
+		// The model list loads the first time it is opened (free request, cached for a day).
+		grid.addEventListener( 'focusin', loadList );
+		grid.addEventListener( 'pointerdown', loadList );
+		function loadList( e ) {
+			var sel = e.target.closest( 'select[data-kaw-load-models]' );
+			if ( ! sel || sel.dataset.kawLoaded ) {
+				return;
+			}
+			sel.dataset.kawLoaded = '1';
+			var tile = sel.closest( '[data-kaw-provider]' );
+			var wait = document.createElement( 'option' );
+			wait.disabled    = true;
+			wait.textContent = 'Loading models…';
+			sel.appendChild( wait );
+			textPost( textForm( tile, 'kaw_text_models' ) ).then( function ( res ) {
+				wait.remove();
+				if ( ! res || ! res.success ) {
+					sel.dataset.kawLoaded = '';
+					return;
+				}
+				var have = {};
+				Array.prototype.forEach.call( sel.options, function ( o ) {
+					have[ o.value ] = true;
+				} );
+				res.data.forEach( function ( id ) {
+					if ( ! have[ id ] ) {
+						var o = document.createElement( 'option' );
+						o.value = o.textContent = id;
+						sel.appendChild( o );
+					}
+				} );
+			} ).catch( function () {
+				wait.remove();
+				sel.dataset.kawLoaded = '';
+			} );
+		}
+
+		grid.addEventListener( 'click', function ( e ) {
+			var tile = e.target.closest( '[data-kaw-provider]' );
+			if ( ! tile ) {
+				return;
+			}
+			if ( e.target.closest( '[data-kaw-use]' ) ) {
+				setWriter( tile.dataset.kawProvider, false );
+				return;
+			}
+			var test   = e.target.closest( '[data-kaw-test]' );
+			var manage = e.target.closest( '[data-kaw-manage]' );
+			var conn   = e.target.closest( '[data-kaw-connect]' );
+			var disc   = e.target.closest( '[data-kaw-disconnect]' );
+			var keybox = tile.querySelector( '[data-kaw-keybox]' );
+			if ( test ) {
+				runTextTest( tile, test );
+			} else if ( manage && keybox ) {
+				keybox.hidden = ! keybox.hidden;
+				manage.setAttribute( 'aria-expanded', keybox.hidden ? 'false' : 'true' );
+				if ( ! keybox.hidden ) {
+					keybox.querySelector( 'input' ).focus();
+				}
+			} else if ( conn ) {
+				if ( keybox && keybox.hidden ) {
+					keybox.hidden = false;
+					conn.querySelector( 'span:last-child' ).textContent = 'Save and connect';
+					keybox.querySelector( 'input' ).focus();
+					return;
+				}
+				saveKey( tile, conn, false );
+			} else if ( disc ) {
+				if ( window.confirm( 'Remove the ' + tile.dataset.kawLabel + ' key from this site?' ) ) {
+					saveKey( tile, disc, true );
+				}
+			}
+		} );
+		grid.addEventListener( 'keydown', function ( e ) {
+			if ( 'Enter' === e.key && e.target.matches( '[data-kaw-key], [data-kaw-account]' ) ) {
+				e.preventDefault(); // Enter would submit the whole Settings form.
+				var b = e.target.closest( '[data-kaw-provider]' ).querySelector( '[data-kaw-connect]' );
+				if ( b ) {
+					b.click();
+				}
+			}
+		} );
+
+		function saveKey( tile, btn, remove ) {
+			var out  = tile.querySelector( '[data-kaw-test-out]' );
+			var body = textForm( tile, 'kaw_text_key' );
+			var text = btn.querySelector( 'span:last-child' );
+			var was  = text.textContent;
+			if ( remove ) {
+				body.append( 'remove', '1' );
+			}
+			btn.disabled     = true;
+			text.textContent = remove ? 'Removing…' : 'Checking the key…';
+			out.textContent  = '';
+			textPost( body ).then( function ( res ) {
+				if ( ! res || ! res.success ) {
+					out.appendChild( el( 'span', 'kaw-badge is-red', ( res && res.data ? res.data : 'No answer.' ) ) );
+					return;
+				}
+				var pid = tile.dataset.kawProvider;
+				var t   = document.createElement( 'template' );
+				t.innerHTML = res.data.tile;
+				var fresh = t.content.firstElementChild;
+				tile.replaceWith( fresh );
+				if ( res.data.first ) {
+					setWriter( pid, true );
+				} else if ( res.data.removed && '1' !== fresh.dataset.kawConnected && writer && writer.value === pid ) {
+					setWriter( '', true ); // Its key is gone: it no longer writes.
+				} else if ( writer ) {
+					setWriter( writer.value, true );
+				}
+				var note = fresh.querySelector( '[data-kaw-test-out]' );
+				note.appendChild( el( 'span', 'kaw-badge is-green', res.data.message + ( res.data.first ? ' It now writes your articles.' : ( res.data.removed ? '' : ' Click “Use for writing” to make it the writer, or add its models in Model switcher.' ) ) ) );
+				fresh.classList.add( 'is-new' );
+			} ).catch( function ( err ) {
+				out.appendChild( el( 'span', 'kaw-badge is-red', err.message ) );
+			} ).finally( function () {
+				if ( btn.isConnected ) {
+					btn.disabled     = false;
+					text.textContent = was;
+				}
+			} );
+		}
 	}
 
 	function providerBox( box ) {

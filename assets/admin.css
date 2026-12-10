@@ -684,26 +684,150 @@ body.kaw-page #wpfooter a { color: #5d6570; }
 .kaw-pub-val strong { font-size: 15px; }
 .kaw-pub-note { margin-top: 8px; }
 
-/* Text AI key list (1.1.1). */
-.kaw-tkeys { container-type: inline-size; }
-.kaw-tk { display: grid; grid-template-columns: minmax(150px, 190px) minmax(0, 1fr) minmax(0, 1.25fr) auto; gap: 10px 14px; align-items: start; padding: 14px 18px; border-bottom: 1px solid var(--kaw-line); }
-.kaw-tk:last-child { border-bottom: 0; }
-.kaw-tk-name { display: grid; gap: 3px; padding-top: 6px; }
-.kaw-tk-name strong { color: var(--kaw-text); font-size: 14px; }
-.kaw-tk-name a { font-size: 12px; text-decoration: none; }
-.kaw-tk-state { font-size: 12px; color: var(--kaw-muted); display: inline-flex; align-items: center; gap: 6px; }
-.kaw-tk-state::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--kaw-line); }
-.kaw-tk-state.is-on { color: #1e7b3a; }
-.kaw-tk-state.is-on::before { background: #2ea44f; }
-.kaw-tk-key { display: grid; gap: 6px; }
-.kaw-tk-key input, .kaw-tk-model input[type="text"] { width: 100%; }
-.kaw-tk-clear { font-size: 12px; color: var(--kaw-muted); display: inline-flex; align-items: center; gap: 6px; }
-.kaw-tk-model .kaw-model-row { display: flex; gap: 6px; }
-.kaw-tk-model .kaw-model-row input { flex: 1; min-width: 0; }
-.kaw-tk-out { grid-column: 1 / -1; }
-@container (max-width: 760px) {
-	.kaw-tk { grid-template-columns: 1fr auto; }
-	.kaw-tk-name { grid-column: 1 / -1; grid-auto-flow: column; justify-content: start; align-items: center; gap: 12px; padding: 0; }
-	.kaw-tk-key, .kaw-tk-model { grid-column: 1 / -1; }
-	.kaw-tk-test { grid-column: 1 / -1; }
+/* Text AI tiles and writing order (1.1.2). */
+.kaw-app .kaw-ta { display: grid; gap: 18px; }
+.kaw-app .kaw-ta-logo { display: inline-flex; align-items: center; justify-content: center; flex: none; border-radius: 10px; background: color-mix(in srgb, var(--kaw-brand) 11%, #fff); color: var(--kaw-brand); }
+.kaw-app .kaw-ta-logo svg { width: 58%; height: 58%; display: block; }
+.kaw-app .kaw-ta-chain { background: #f6f7fb; border: 1px solid #e6e8f0; border-radius: 14px; padding: 14px 16px; }
+.kaw-app .kaw-ta-chain-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 12px; font-weight: 600; letter-spacing: .02em; color: #5b6275; margin-bottom: 10px; }
+.kaw-app .kaw-ta-dirty { color: #b45309; font-weight: 500; letter-spacing: 0; }
+.kaw-app .kaw-ta-chips { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.kaw-app .kaw-ta-chain .kaw-ta-chips:not(:empty) { margin-bottom: 10px; }
+.kaw-app .kaw-ta-chip { display: inline-flex; align-items: center; gap: 9px; background: #fff; border: 1px solid #dfe2ec; border-radius: 999px; padding: 5px 8px 5px 6px; cursor: grab; box-shadow: 0 1px 2px rgba(16, 24, 40, .05); transition: box-shadow .15s, transform .15s; }
+.kaw-app .kaw-ta-chip:hover { box-shadow: 0 3px 10px rgba(16, 24, 40, .08); }
+.kaw-app .kaw-ta-chip.is-dragging { opacity: .45; transform: scale(.97); }
+.kaw-app .kaw-ta-chip .kaw-ta-logo { border-radius: 999px; }
+.kaw-app .kaw-ta-chip-text { display: grid; line-height: 1.25; }
+.kaw-app .kaw-ta-chip-text strong { font-size: 13px; }
+.kaw-app .kaw-ta-chip-text small { font-size: 11.5px; color: #6b7280; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kaw-app .kaw-ta-grip { color: #9aa1b2; display: inline-flex; }
+.kaw-app .kaw-ta-grip .dashicons { font-size: 16px; width: 16px; height: 16px; }
+.kaw-app .kaw-ta-role { font-size: 11px; font-weight: 600; padding: 3px 9px; border-radius: 999px; background: #eef0f5; color: #4b5263; white-space: nowrap; }
+.kaw-app .kaw-ta-role.is-writer { background: #dcfce7; color: #166534; }
+.kaw-app .kaw-ta-x { border: 0; background: transparent; color: #8a91a2; width: 24px; height: 24px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; }
+.kaw-app .kaw-ta-x:hover { background: #f1f2f6; color: #1f2937; }
+.kaw-app .kaw-ta-x[hidden] { display: none; }
+.kaw-app .kaw-ta-x .dashicons { font-size: 15px; width: 15px; height: 15px; }
+.kaw-app .kaw-ta-add { position: relative; display: inline-block; }
+.kaw-app .kaw-ta-add[hidden] { display: none; }
+.kaw-app .kaw-ta-addbtn { display: inline-flex; align-items: center; gap: 6px; border: 1px dashed #b7bdcc; background: transparent; color: #4b5263; border-radius: 999px; padding: 7px 14px; font-size: 13px; cursor: pointer; }
+.kaw-app .kaw-ta-addbtn:hover { border-color: var(--kaw-accent); color: var(--kaw-accent); }
+.kaw-app .kaw-ta-menu { position: absolute; z-index: 20; top: calc(100% + 6px); inset-inline-start: 0; min-width: 220px; background: #fff; border: 1px solid #e3e6ee; border-radius: 12px; box-shadow: 0 12px 32px rgba(16, 24, 40, .14); padding: 6px; display: grid; }
+.kaw-app .kaw-ta-menu[hidden] { display: none; }
+.kaw-app .kaw-ta-menuitem { display: flex; align-items: center; gap: 10px; border: 0; background: transparent; text-align: start; padding: 8px 10px; border-radius: 8px; font-size: 13px; cursor: pointer; }
+.kaw-app .kaw-ta-menuitem:hover { background: #f3f4f8; }
+.kaw-app .kaw-ta-menuitem .kaw-ta-logo { border-radius: 6px; }
+.kaw-app .kaw-ta-empty { margin: 0; color: #b91c1c; font-size: 13px; }
+.kaw-app .kaw-ta-empty[hidden] { display: none; }
+.kaw-app .kaw-ta-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 14px; }
+.kaw-app .kaw-ta-tile { position: relative; display: flex; flex-direction: column; gap: 12px; background: #fff; border: 1px solid #e3e6ee; border-radius: 16px; padding: 16px; transition: border-color .15s, box-shadow .15s; }
+.kaw-app .kaw-ta-tile:hover { box-shadow: 0 6px 20px rgba(16, 24, 40, .07); }
+.kaw-app .kaw-ta-tile:not(.is-on) { background: #fbfbfd; }
+.kaw-app .kaw-ta-tile.is-writer { border-color: var(--kaw-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--kaw-accent) 14%, transparent); }
+.kaw-app .kaw-ta-tile.is-new { animation: kaw-ta-in .5s ease; }
+@keyframes kaw-ta-in { from { transform: translateY(4px); opacity: .4; } to { transform: none; opacity: 1; } }
+.kaw-app .kaw-ta-head { display: flex; align-items: center; gap: 12px; }
+.kaw-app .kaw-ta-title { display: grid; flex: 1; min-width: 0; line-height: 1.3; }
+.kaw-app .kaw-ta-title strong { font-size: 14.5px; }
+.kaw-app .kaw-ta-title span { font-size: 12.5px; color: #6b7280; }
+.kaw-app .kaw-ta-pill { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; font-weight: 600; padding: 3px 10px 3px 7px; border-radius: 999px; white-space: nowrap; }
+.kaw-app .kaw-ta-pill.is-on { background: #dcfce7; color: #166534; }
+.kaw-app .kaw-ta-pill .dashicons { font-size: 14px; width: 14px; height: 14px; }
+.kaw-app .kaw-ta-tile select, .kaw-app .kaw-ta-tile input[type=text], .kaw-app .kaw-ta-tile input[type=password] { width: 100%; max-width: none; min-height: 38px; border-radius: 10px; }
+.kaw-app .kaw-ta-model { display: block; }
+.kaw-app .kaw-ta-key { display: grid; gap: 8px; }
+.kaw-app .kaw-ta-key[hidden] { display: none; }
+.kaw-app .kaw-ta-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: auto; }
+.kaw-app .kaw-ta-key .kaw-ta-actions { margin-top: 0; }
+.kaw-app .kaw-ta-actions .kaw-btn { flex: 1; justify-content: center; }
+.kaw-app .kaw-ta-link { font-size: 12.5px; text-decoration: none; white-space: nowrap; }
+.kaw-app .kaw-ta-note { margin: 0; font-size: 12px; color: #6b7280; }
+.kaw-app .kaw-ta-tile .kaw-prov-test:empty { display: none; }
+.kaw-app .kaw-ta-tile .kaw-model-row { flex-wrap: wrap; }
+.kaw-app .kaw-ta .screen-reader-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Generate / Automation → Text model (1.1.3). */
+.kaw-app .kaw-tmodel { display: grid; gap: 8px; }
+.kaw-app .kaw-tmodel-row { display: flex; align-items: center; gap: 10px; }
+.kaw-app .kaw-tmodel-row select { flex: 1; min-width: 0; max-width: none; }
+.kaw-app .kaw-tmodel-logo:empty { display: none; }
+.kaw-app .kaw-tmodel-logo .kaw-ta-logo { border-radius: 8px; }
+.kaw-app .kaw-tmodel-other[hidden] { display: none; }
+
+/* Provider logo beside a select (1.1.4). */
+.kaw-app .kaw-lsel { display: flex; align-items: center; gap: 10px; flex: 1 1 240px; min-width: 0; }
+.kaw-app .kaw-lsel select { flex: 1; min-width: 0; }
+.kaw-app .kaw-lsel-logo:empty { display: none; }
+.kaw-app .kaw-lsel-logo .kaw-ta-logo, .kaw-app .kaw-prov .kaw-ta-logo { border-radius: 8px; }
+.kaw-app .kaw-ta-logo.is-letter { font-weight: 700; line-height: 1; }
+.kaw-img-picker .kaw-lsel select { min-width: 0; }
+
+/* Card look (1.1.4 Settings, 1.1.5 Generate and Automation): every setting is its own rounded card, label on top, roomy rounded boxes. */
+:is(.kaw-p-settings, .kaw-p-generate, .kaw-p-automation) .kaw-panel { background: #f5f6f9; border-color: #e6e8ee; border-radius: 14px; padding-bottom: 10px; box-shadow: none; }
+:is(.kaw-p-settings, .kaw-p-generate, .kaw-p-automation) .kaw-panel-head { background: #fff; border-bottom: 1px solid #e9ebf0; padding: 14px 18px; }
+:is(.kaw-p-settings, .kaw-p-generate, .kaw-p-automation) .kaw-panel > .kaw-field, :is(.kaw-p-settings, .kaw-p-generate, .kaw-p-automation) .kaw-panel > form > .kaw-field, :is(.kaw-p-settings, .kaw-p-generate, .kaw-p-automation) .kaw-panel > div:not(.kaw-panel-head):not(.kaw-panel-body) > .kaw-field, :is(.kaw-p-settings, .kaw-p-generate, .kaw-p-automation) .kaw-panel-body > .kaw-field {
+	display: block; background: #fff; border: 1px solid #eceef3; border-radius: 12px; margin: 10px 10px 0; padding: 12px 14px 14px;
 }
+:is(.kaw-p-settings, .kaw-p-generate, .kaw-p-automation) .kaw-field > label, :is(.kaw-p-settings, .kaw-p-generate, .kaw-p-automation) .kaw-field > .kaw-label { display: block; padding: 0; margin: 0 0 7px; font-size: 13.5px; font-weight: 500; color: #3a3f47; }
+:is(.kaw-p-settings, .kaw-p-generate, .kaw-p-automation) .kaw-panel-body:has(> .kaw-field) { padding: 0; }
+:is(.kaw-p-settings, .kaw-p-generate, .kaw-p-automation) .kaw-panel > details, :is(.kaw-p-settings, .kaw-p-generate, .kaw-p-automation) .kaw-panel > .kaw-prov { background: #fff; }
+:is(.kaw-p-settings, .kaw-p-generate, .kaw-p-automation) input[type=text], :is(.kaw-p-settings, .kaw-p-generate, .kaw-p-automation) input[type=url], :is(.kaw-p-settings, .kaw-p-generate, .kaw-p-automation) input[type=password], :is(.kaw-p-settings, .kaw-p-generate, .kaw-p-automation) input[type=number], :is(.kaw-p-settings, .kaw-p-generate, .kaw-p-automation) input[type=search], :is(.kaw-p-settings, .kaw-p-generate, .kaw-p-automation) input[type=email], :is(.kaw-p-settings, .kaw-p-generate, .kaw-p-automation) select {
+	min-height: 38px; border-radius: 10px; border-color: #d6dae2; font-size: 13.5px; padding-left: 12px;
+}
+:is(.kaw-p-settings, .kaw-p-generate, .kaw-p-automation) select { padding-right: 34px; background-position: right 11px center; }
+:is(.kaw-p-settings, .kaw-p-generate, .kaw-p-automation) textarea { border-radius: 10px; border-color: #d6dae2; font-size: 13.5px; padding: 9px 12px; }
+:is(.kaw-p-settings, .kaw-p-generate, .kaw-p-automation) input.is-short { width: 100px; }
+:is(.kaw-p-settings, .kaw-p-generate, .kaw-p-automation) .kaw-btn { min-height: 38px; border-radius: 10px; padding: 0 14px; }
+:is(.kaw-p-settings, .kaw-p-generate, .kaw-p-automation) .kaw-ta-chip .kaw-ta-x, :is(.kaw-p-settings, .kaw-p-generate, .kaw-p-automation) .kaw-icon-btn { min-height: 0; }
+:is(.kaw-p-settings, .kaw-p-generate, .kaw-p-automation) .kaw-segment label { border-radius: 10px; padding: 10px 12px; }
+:is(.kaw-p-settings, .kaw-p-generate, .kaw-p-automation) .kaw-help { font-size: 12.5px; margin-top: 6px; }
+:is(.kaw-p-settings, .kaw-p-generate, .kaw-p-automation) .kaw-lsel-logo .kaw-ta-logo { width: 38px !important; height: 38px !important; border-radius: 10px; }
+:is(.kaw-p-settings, .kaw-p-generate, .kaw-p-automation) .kaw-ta-tile, :is(.kaw-p-settings, .kaw-p-generate, .kaw-p-automation) .kaw-ta-chain { border-radius: 12px; }
+:is(.kaw-p-settings, .kaw-p-generate, .kaw-p-automation) .kaw-panel > .kaw-prov:first-of-type { margin-top: 0; }
+:is(.kaw-p-settings, .kaw-p-generate, .kaw-p-automation) .kaw-savebar { border-radius: 12px; }
+:is(.kaw-p-settings, .kaw-p-generate, .kaw-p-automation) .kaw-prov { background: #fff; border: 1px solid #eceef3; border-radius: 12px; margin: 10px 10px 0; overflow: hidden; }
+:is(.kaw-p-settings, .kaw-p-generate, .kaw-p-automation) .kaw-prov:last-of-type { border-bottom: 1px solid #eceef3; }
+:is(.kaw-p-settings, .kaw-p-generate, .kaw-p-automation) .kaw-prov > summary { padding: 10px 14px; min-height: 52px; }
+:is(.kaw-p-settings, .kaw-p-generate, .kaw-p-automation) .kaw-prov[open] > summary { border-bottom: 1px solid #f0f1f5; }
+:is(.kaw-p-settings, .kaw-p-generate, .kaw-p-automation) .kaw-prov-body { padding: 12px 14px 14px; }
+:is(.kaw-p-settings, .kaw-p-generate, .kaw-p-automation) .kaw-prov-name { font-size: 13.5px; }
+
+:is(.kaw-p-generate, .kaw-p-automation) .kaw-step-head { background: #fff; border-bottom: 1px solid #e9ebf0; }
+:is(.kaw-p-generate, .kaw-p-automation) .kaw-panel-body > details { background: #fff; border: 1px solid #eceef3; border-radius: 12px; margin: 10px 10px 0; padding: 2px 0 10px; }
+:is(.kaw-p-generate, .kaw-p-automation) .kaw-panel-body > details > summary { padding: 11px 14px 4px; font-size: 13.5px; font-weight: 500; color: #3a3f47; cursor: pointer; }
+:is(.kaw-p-generate, .kaw-p-automation) .kaw-panel-body > details > .kaw-field { display: block; border: 0; padding: 10px 14px 2px; }
+:is(.kaw-p-generate, .kaw-p-automation) .kaw-gen-form .kaw-savebar { border-radius: 12px; margin: 10px; position: static; }
+
+/* Compact sizes (1.1.6): Text AI tiles and chips. */
+:is(.kaw-p-settings, .kaw-p-generate, .kaw-p-automation) .kaw-ta { gap: 12px; }
+:is(.kaw-p-settings, .kaw-p-generate, .kaw-p-automation) .kaw-ta-grid { gap: 10px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+:is(.kaw-p-settings, .kaw-p-generate, .kaw-p-automation) .kaw-ta-tile { padding: 12px 14px; gap: 10px; border-radius: 12px; }
+:is(.kaw-p-settings, .kaw-p-generate, .kaw-p-automation) .kaw-ta-head .kaw-ta-logo { width: 32px !important; height: 32px !important; border-radius: 9px; }
+:is(.kaw-p-settings, .kaw-p-generate, .kaw-p-automation) .kaw-ta-title strong { font-size: 13.5px; }
+:is(.kaw-p-settings, .kaw-p-generate, .kaw-p-automation) .kaw-ta-title span { font-size: 12px; }
+:is(.kaw-p-settings, .kaw-p-generate, .kaw-p-automation) .kaw-ta-chain { padding: 10px 12px; }
+:is(.kaw-p-settings, .kaw-p-generate, .kaw-p-automation) .kaw-ta-chip { padding: 3px 6px 3px 4px; gap: 7px; }
+:is(.kaw-p-settings, .kaw-p-generate, .kaw-p-automation) .kaw-ta-chip-text strong { font-size: 12.5px; }
+:is(.kaw-p-settings, .kaw-p-generate, .kaw-p-automation) .kaw-ta-addbtn { padding: 5px 12px; font-size: 12.5px; }
+:is(.kaw-p-settings, .kaw-p-generate, .kaw-p-automation) .kaw-panel-head h2, :is(.kaw-p-generate, .kaw-p-automation) .kaw-step-head h2 { font-size: 15px; }
+:is(.kaw-p-settings, .kaw-p-generate, .kaw-p-automation) .kaw-panel-head p, :is(.kaw-p-generate, .kaw-p-automation) .kaw-step-head p { font-size: 12.5px; }
+:is(.kaw-p-generate, .kaw-p-automation) .kaw-step-head { padding: 14px 18px 12px; }
+:is(.kaw-p-settings, .kaw-p-generate, .kaw-p-automation) .kaw-lsel, :is(.kaw-p-settings, .kaw-p-generate, .kaw-p-automation) .kaw-tmodel-row { gap: 8px; }
+:is(.kaw-p-settings, .kaw-p-generate, .kaw-p-automation) .kaw-tmodel-logo .kaw-ta-logo { width: 38px !important; height: 38px !important; border-radius: 10px; }
+:is(.kaw-p-settings, .kaw-p-generate, .kaw-p-automation) .kaw-ta-actions .kaw-btn { white-space: nowrap; padding: 0 10px; font-size: 12.5px; gap: 5px; }
+:is(.kaw-p-settings, .kaw-p-generate, .kaw-p-automation) .kaw-ta-actions .kaw-btn .dashicons { font-size: 15px; width: 15px; height: 15px; }
+:is(.kaw-p-settings, .kaw-p-generate, .kaw-p-automation) .kaw-ta-title strong, :is(.kaw-p-settings, .kaw-p-generate, .kaw-p-automation) .kaw-ta-title span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+:is(.kaw-p-settings, .kaw-p-generate, .kaw-p-automation) .kaw-ta-pill { font-size: 11px; padding: 2px 8px 2px 6px; }
+:is(.kaw-p-settings, .kaw-p-generate, .kaw-p-automation) .kaw-ta-link { font-size: 12px; }
+:is(.kaw-p-settings, .kaw-p-generate, .kaw-p-automation) .kaw-ta-grid { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+:is(.kaw-p-settings, .kaw-p-generate, .kaw-p-automation) .kaw-ta-title strong { white-space: normal; overflow: visible; }
+
+/* Writer pick and backup list (1.1.9) */
+.kaw-ta-tile .kaw-ta-use { width: 100%; justify-content: center; margin-top: 8px; }
+.kaw-app .kaw-ta-tile.is-writer .kaw-ta-pill { background: var(--kaw-accent); color: #fff; }
+.kaw-app .kaw-ta-tile.is-writer .kaw-ta-pill .dashicons { color: #fff; }
+.kaw-ta-dirty { margin: 0 0 8px; color: #b26200; font-weight: 600; font-size: 12.5px; }
+.kaw-ta-empty { margin: 0 0 8px; }
+.kaw-multi-picker[data-kind="all"] [data-kaw-mm-prov] { min-width: 170px; font-weight: 600; }
+.kaw-multi-picker[data-kind="all"] .kaw-mm-meta { display: inline-flex; gap: 6px; align-items: center; }
+.kaw-app .kaw-ta-use[hidden] { display: none; }

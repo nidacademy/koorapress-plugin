@@ -1,5 +1,53 @@
 # Changelog
 
+## 1.1.11
+
+- Settings: Link rules moved under Image failover (right column); nothing else moved.
+
+## 1.1.10
+
+- Removed four settings; they work with fixed values now. **Models per article** is gone: the whole backup list is tried, top to bottom. **Pause a failed model** is fixed at 60 minutes, **Wait for an image** at 90 seconds and **Pause a failed provider** at 15 minutes.
+
+## 1.1.9
+
+- **New Model switcher.** One ordered list, "If the default model fails, try": Add models → pick a provider (only connected ones) → tick one or more of its models (free or paid, as that provider offers them). Each row shows the provider and price; move up / down / remove. Empty list = only the default model is tried. The free / paid modes and the automatic "every free OpenRouter model" are gone.
+- **Text AI: one writer.** The writing-order chips are gone: one provider writes (the "Writes" tile); click "Use for writing" on another connected tile to switch. Its model is the default model.
+- Order for every article: the model picked in Generate or the automation (if any), the default model, then the backup list. Models per article caps the total (the default model counts as one); models of a provider without a key are skipped; a model that failed recently goes last.
+- Old settings are moved over: the switcher's free and paid lists become the backup list (empty when the switcher was off).
+
+## 1.1.8
+
+- Removed the model switcher's **Paid price limit**: paid models are used as you list them (each one's price shows when you pick it).
+
+## 1.1.7
+
+- **Model switcher loads connected providers.** "Load models" now lists OpenRouter's models and every connected Text AI provider's models (with a provider filter). The free list adds Gemini and Cloudflare (their free allowance); the paid list adds all of them, with their prices.
+- The switcher uses those models too: a provider without its key is skipped, and they still take over when OpenRouter is not connected.
+
+## 1.1.6
+
+- **Smaller cards and text** on Settings, Generate and Automation: tighter cards and spacing, 38px boxes and buttons, 13.5px labels, smaller Text AI tiles and chips.
+
+## 1.1.5
+
+- **Generate and Automation get the card look** of Settings: every field in its own rounded card with the label on top, larger rounded boxes, and story filters in a card of their own.
+
+## 1.1.4
+
+- **New Settings look.** Every setting is its own rounded card with the label on top and larger, rounded boxes, on a soft grey panel. Image provider rows are cards too.
+- **Provider logos** beside the image provider choice (Settings, Generate, Automation) and in the Image providers list. Pexels, Replicate and ModelScope logos come from Simple Icons (CC0); providers without one show their first letter.
+
+## 1.1.3
+
+- **Text model in Generate and the automations lists every connected provider.** Pick "Default" (your writing order from Settings → Text AI, shown by name), one provider with its model and logo, or "Other OpenRouter model…" to type or browse one.
+- A provider picked there writes first, even when it is not in the writing order (it only needs a key). Backups from the writing order still take over when it fails.
+
+## 1.1.2
+
+- **New Text AI design.** Each provider is a tile with its real logo. Connect checks the key with a free request and saves it straight away. Connected tiles show a model list loaded from the provider, Test and Manage key.
+- **Writing order.** A row of chips above the tiles shows who writes and who takes over when it fails. Drag the chips, or use the arrows, to change the order; "Add backup" adds a connected provider.
+- Logos from Simple Icons (CC0). They are trademarks of their owners and only name each provider.
+
 ## 1.1.1
 
 - **Simpler Text AI settings.** One plain row per provider: its key, its model and a Test button. Below them, "Write with" picks the provider that writes, and "If it fails, try" picks up to two backups. The folding cards, arrows and price boxes are gone.

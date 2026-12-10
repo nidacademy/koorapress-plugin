@@ -26,20 +26,13 @@ class KAW_Settings {
 			'model'            => 'anthropic/claude-sonnet-5.5', // Default text model for the whole plugin.
 			'text_providers'   => array( 'openrouter' => array( 'enabled' => 1 ) ), // Text AI providers: enabled, key, account, model, effort, price_in, price_out.
 			'text_order'       => array( 'openrouter', 'anthropic', 'gemini', 'openai', 'deepseek', 'cloudflare' ), // Tried from first to last.
-			'switch_text'      => 'off',         // Model switcher for text: off | free | paid | free_paid.
-			'switch_free_list' => '',            // Free models to try first (one ID per line); the rest of OpenRouter's free models follow.
-			'switch_paid_list' => "qwen/qwen3.5-9b\nanthropic/claude-haiku-5.5\nopenai/gpt-6-luna\ngoogle/gemini-3.1-flash-lite", // Paid models, in order.
-			'switch_paid_max'  => 2,             // Highest price for a paid model, USD per 1M output tokens. 0 = no limit.
-			'switch_tries'     => 4,             // Models tried per article.
-			'switch_cooldown'  => 60,            // Minutes a failed model is skipped.
+			'switch_list'      => '',            // Model switcher (1.1.9): backup models in order, one per line ("provider::model"; OpenRouter ids as they are).
 			'switch_img'       => 'off',         // Model switcher for images: off | free | paid | free_paid.
 			'img_default'      => 'auto',        // Default image provider: auto (first ready in priority order) or a provider id.
 			'img_providers'    => array( 'pollinations' => array( 'enabled' => 1 ) ),
 			'img_order'        => array( 'pollinations', 'pexels', 'cloudflare', 'gemini', 'fal', 'replicate', 'runware', 'kie', 'modelscope' ),
 			'img_failover'     => 1,             // Try the next provider when one fails.
 			'img_retries'      => 1,             // Attempts per provider before moving on.
-			'img_timeout'      => 90,            // Seconds to wait for one image.
-			'img_cooldown'     => 15,            // Minutes a failed provider is skipped.
 			'img_final'        => 'branded',     // When every provider fails: branded (server-made image) | none.
 			'language'         => 'auto',        // auto (site language) | en | ar: language the articles are written in.
 			'author_id'        => 0,
@@ -135,6 +128,12 @@ class KAW_Settings {
 			$raw['kw_voice']   = (string) $raw['voice_ar'];
 		}
 		unset( $raw['voice_ar'] );
+		// 1.1.9: the switcher's mode and its free / paid lists became one ordered list of backup models.
+		if ( ! isset( $raw['switch_list'] ) && isset( $raw['switch_text'] ) ) {
+			$old = 'off' === $raw['switch_text'] ? array() : preg_split( '/[\s,]+/', ( $raw['switch_free_list'] ?? '' ) . "\n" . ( $raw['switch_paid_list'] ?? '' ) );
+			$raw['switch_list'] = self::model_lines( implode( "\n", (array) $old ) );
+		}
+		unset( $raw['switch_text'], $raw['switch_free_list'], $raw['switch_paid_list'], $raw['switch_tries'], $raw['switch_cooldown'], $raw['img_timeout'], $raw['img_cooldown'] );
 		// The single "Publishing times" box became the weekly plan: copy it to every day.
 		foreach ( array( 'feeds' => 'publish_times', 'keywords' => 'kw_publish_times' ) as $auto => $old ) {
 			if ( ! empty( $raw[ $old ] ) && empty( array_filter( (array) ( $raw['sched_plan'][ $auto ] ?? array() ) ) ) ) {
@@ -204,21 +203,33 @@ class KAW_Settings {
 		/* ---- Settings ---- */
 		// Keep the stored key when the password field is left blank.
 		$out['api_key']        = '' !== trim( (string) $in['api_key'] ) ? sanitize_text_field( trim( $in['api_key'] ) ) : $old['api_key'];
+		if ( 'textkey' === $section && ! empty( $in['api_key_clear'] ) ) {
+			$out['api_key'] = ''; // Settings → Text AI → Remove key (OpenRouter).
+		}
 		$out['model']          = self::model_id( $in['model'] ) ? self::model_id( $in['model'] ) : $d['model'];
 		// 1.1.1: temperature, max output tokens and the monthly budget are gone (writing is never limited).
 		$modes                    = array_keys( KAW_AI::switch_modes() );
-		$out['switch_text']       = in_array( $in['switch_text'], $modes, true ) ? $in['switch_text'] : 'off';
 		$out['switch_img']        = in_array( $in['switch_img'], $modes, true ) ? $in['switch_img'] : 'off';
-		$out['switch_free_list']  = self::model_lines( $in['switch_free_list'] );
-		$out['switch_paid_list']  = self::model_lines( $in['switch_paid_list'] );
-		$out['switch_paid_max']   = min( 1000, max( 0, round( (float) $in['switch_paid_max'], 2 ) ) );
-		$out['switch_tries']      = min( 10, max( 1, (int) $in['switch_tries'] ) );
-		$out['switch_cooldown']   = min( 1440, max( 0, (int) $in['switch_cooldown'] ) );
+		$out['switch_list']       = self::model_lines( $in['switch_list'] );
 
 		$tids                  = KAW_Providers::ids();
 		$out['text_providers'] = self::text_providers( (array) $in['text_providers'], (array) $old['text_providers'], false );
 		$torder                = array_values( array_intersect( array_map( 'sanitize_key', (array) $in['text_order'] ), $tids ) );
-		if ( 'settings' === $section && isset( $in['text_write'] ) ) {
+		if ( 'settings' === $section && ! empty( $in['text_chain_sent'] ) ) {
+			// The writer (1.1.9: one provider; 1.1.2-1.1.8 chips: first = writes, the rest = backups); the others are off.
+			$chain = array_values( array_unique( array_intersect( array_map( 'sanitize_key', (array) ( $in['text_chain'] ?? array() ) ), $tids ) ) );
+			foreach ( $tids as $tid ) {
+				$out['text_providers'][ $tid ]['enabled'] = in_array( $tid, $chain, true ) ? 1 : 0;
+			}
+			$torder = $chain;
+		} elseif ( 'textkey' === $section && ! empty( $in['_chain_add'] ) ) {
+			// A provider connected while nothing else can write goes first.
+			$add = sanitize_key( $in['_chain_add'] );
+			if ( in_array( $add, $tids, true ) ) {
+				$out['text_providers'][ $add ]['enabled'] = 1;
+				$torder = array_merge( array( $add ), array_diff( $torder, array( $add ) ) );
+			}
+		} elseif ( 'settings' === $section && isset( $in['text_write'] ) ) {
 			// "Write with" and "If it fails, try": those providers are on, in that order; the rest are off.
 			$chain = array_merge( array( (string) $in['text_write'] ), array_map( 'strval', (array) ( $in['text_backup'] ?? array() ) ) );
 			$chain = array_values( array_unique( array_intersect( array_map( 'sanitize_key', $chain ), $tids ) ) );
@@ -237,8 +248,6 @@ class KAW_Settings {
 		$out['img_order']     = array_values( array_unique( array_merge( $order, $ids ) ) );
 		$out['img_failover']  = empty( $in['img_failover'] ) ? 0 : 1;
 		$out['img_retries']   = min( 3, max( 1, (int) $in['img_retries'] ) );
-		$out['img_timeout']   = min( 300, max( 15, (int) $in['img_timeout'] ) );
-		$out['img_cooldown']  = min( 1440, max( 0, (int) $in['img_cooldown'] ) );
 		$out['img_final']     = 'none' === $in['img_final'] ? 'none' : 'branded';
 
 		$out['language']         = in_array( $in['language'], array( 'auto', 'en', 'ar' ), true ) ? $in['language'] : 'auto';
@@ -424,6 +433,28 @@ class KAW_Settings {
 			);
 		}
 		return $out;
+	}
+
+	/**
+	 * Settings → Text AI → Connect / Replace key / Remove key: saves one provider's key straight away.
+	 * $chain_add: also make this provider the writer.
+	 */
+	public static function save_text_key( $pid, $key, $account = '', $clear = false, $chain_add = false ) {
+		$in = array( '_section' => 'textkey' );
+		if ( 'openrouter' === $pid ) {
+			$in['api_key']       = $clear ? '' : $key;
+			$in['api_key_clear'] = $clear ? 1 : 0;
+		} else {
+			$row = $clear ? array( 'clear' => 1 ) : array( 'key' => $key );
+			if ( '' !== $account ) {
+				$row['account'] = $account;
+			}
+			$in['text_providers'] = array( $pid => $row );
+		}
+		if ( $chain_add ) {
+			$in['_chain_add'] = $pid;
+		}
+		return update_option( self::OPTION, $in );
 	}
 
 	public static function lines( $key ) {
